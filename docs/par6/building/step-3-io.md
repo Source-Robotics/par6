@@ -67,9 +67,13 @@ Then, before **each** of the five steps below: if the arm is ENABLED, the check 
 5. **The Hall sensor** (`S2.hall`). Only on a robot with a Hall-sensor joint, and only when the robot is in IDLE.
     1. The check takes control of the robot, as for the outputs (up to 15 s; skipping skips the whole step).
     2. It starts the Hall check: *Starting the Hall check ...* — up to 3 s. The joint goes limp.
-    3. *`<joint>` is limp now (hold the gripper if its weight could turn it). Turn `<joint>` SLOWLY by hand through its magnet and a little past it* — up to 120 s. The wait ends by itself once the sensor has changed and changed back.
-    4. The question: *Check that it triggers at the same place? Turn `<joint>` back past the magnet, then through it again the SAME way as before.* **no** ends the step. **yes**:
-    5. *Turn `<joint>` back past the magnet, then through it again the same way* — up to 120 s. The wait ends by itself once the sensor has changed six times in all: twice on the first pass, twice on the way back, twice on the second pass.
+    3. If the sensor is ON already (the joint stands at its magnet), the check says *The sensor is ON already: `<joint>` stands at the magnet.* Otherwise: *`<joint>` is limp now (hold the gripper if its weight could turn it). Find the magnet: turn `<joint>` SLOWLY either way until the sensor switches ON* — up to 120 s. When it switches, the arm beeps (a high tone) and the check says *ON at `<angle>` deg*.
+    4. Three tries of the point homing stops at, each in two short waits, each up to 120 s, each switch beeped (a low tone for OFF, a high one for ON):
+        - *`<k>` of 3: turn `<joint>` toward its + sign until the sensor switches OFF* — back out of the magnet.
+        - *`<k>` of 3: now turn `<joint>` SLOWLY toward its - sign until the sensor switches ON (where homing stops)* — then the check says *ON at `<angle>` deg (`<k>` of 3)*.
+
+        On PAR6 J6 homes turning toward its - sign; on a joint that homes the other way the two signs swap. When the sensor switches ON while the joint turns the other way (it went in from the magnet's other side), the check says *ON at `<angle>` deg, but turning toward its + sign — homing comes the - way: not counted, again* and that try starts again (at most 6 tries in all).
+    5. No question is asked: the step ends after the third ON.
     6. However the step ends, the check stops the Hall check and the joint holds again.
 
     Skipping any of this step's waits skips the whole step.
@@ -93,7 +97,7 @@ Then, before **each** of the five steps below: if the arm is ENABLED, the check 
     The gripper's weight can turn the joint by itself.
 
     - Hold the gripper while the joint is limp.
-    - The joint holds again when the step ends, when the robot leaves IDLE or a mode change is requested, or after 2 minutes without the check renewing it. The check renews it when it starts, after the start and before the repeat.
+    - The joint holds again when the step ends, when the robot leaves IDLE or a mode change is requested, or after 2 minutes without the check renewing it. The check renews it when it starts, after the start and before each of its waits.
 
 ## What each check looks at
 
@@ -146,14 +150,16 @@ An output that was already on before the step stays on throughout, so you see no
 
 ### The Hall sensor
 
-Step `S2.hall`. The Hall-sensor joint is the first joint whose `<has_hall_sensor>` is 1 in the robot's file (J6 on PAR6). The step needs the robot in IDLE and control of the robot. It starts the robot's Hall check: the joint's drive gets a current limit of 0, so the joint makes no torque, and the robot reads the joint's Hall sensor every tick. The robot counts every change of the sensor's level and records the joint's angle (in degrees, as the robot reads it) at the last change to each level.
+Step `S2.hall`. The Hall-sensor joint is the first joint whose `<has_hall_sensor>` is 1 in the robot's file (J6 on PAR6). The way it homes into its sensor comes from its `<homing_direction>` (0 = the motor's + way) and `<dir>` (1 = the joint turns against its motor): on PAR6 J6 both give the - way, and its `<home_offset>` (106.66°) is the field's edge met that way. The step needs the robot in IDLE and control of the robot. It starts the robot's Hall check: the joint's drive gets a current limit of 0, so the joint makes no torque, and the robot reads the joint's Hall sensor every tick. The robot counts every change of the sensor's level and records the joint's angle (in degrees, as the robot reads it) at the last change to each level.
 
 **Pass rule:**
 
 - the Hall check has started on that joint within 3 s;
-- the sensor changes at least twice (on at the magnet, and back after it) within 120 s.
+- the sensor switches ON within 120 s (or is ON already);
+- it switches OFF again when the joint is turned back out of the magnet;
+- the three ON points, each reached turning the way the joint homes, lie within **2.0°** of each other: **PASS**; further apart: **WARN**. An ON reached turning the other way is the field's other edge and is not counted.
 
-**The repeat** (if you answer yes): at least six changes in all within the next 120 s. The step then compares the angle of the last change to level 0 on the first pass with the same angle after the second pass, both turned the same way. **PASS** within 2.0°, **WARN** above.
+Each switch beeps through the arm's playing motor (`beep()`: 1320 Hz for ON, 660 Hz for OFF; the drive set in `<sound><node>`, J2 on PAR6). The sound is a help, not a check: when the robot refuses it (programs' sounds switched off in the Sound card) the check says *(no sound: `<reason>`)* once and goes on silently.
 
 ## Expected results
 
@@ -165,8 +171,8 @@ A correctly wired robot shows, after the two steps of stage 0 when they run firs
 - PASS `The box's buttons: button B2: pressed and released`
 - PASS `Isolated inputs (optional): input <n>: switches both ways` — for each input you tested.
 - PASS `Isolated outputs (optional): output <n>: switched, seen by the user` — for each output you tested.
-- PASS `The Hall sensor: the sensor changes at the magnet and back (<joint> at <angle> deg, <angle> deg)` — the joint's angles at the last change to level 0 and to level 1.
-- PASS `The Hall sensor: triggered <difference> deg apart on the two passes` — when you did the repeat.
+- PASS `The Hall sensor: the sensor switches ON at the magnet (<joint> at <angle> deg)` — or `the sensor is ON at the magnet (<joint> stands there)`.
+- PASS `The Hall sensor: the sensor switches ON at the same place each time <joint> comes the - way (as homing does): <angle> deg, the 3 within <spread> deg`
 
 A button, input or output you skipped, or answered **not wired** for, shows as a SKIP: that is not a fault.
 
@@ -231,13 +237,14 @@ Each line names the button, B1 or B2.
 | SKIP `another client holds control (<reason>) — the dashboard keeps it ~5 s after its last command: wait, or release it there, then run this step again` | The check could not take control of the robot, as for the outputs. | The line says it: wait, or release control in the dashboard, then run the stage again. |
 | SKIP `the robot refused the Hall check: <reason>` | The robot refused to start the Hall check and said why. The real-time loop's own reasons: a joint is free for hand turning or in a test move; the robot is not in IDLE, or a mode change is pending; the loop is still configuring the drives (the first ~1.2 s after it starts); the robot has no joint with `<has_hall_sensor>` 1. | Do what the reason says, then run the stage again. |
 | FAIL `the robot did not start the Hall check` | The Hall check was accepted but had not started on the joint within 3 s. | `logs/RTI.log` |
-| FAIL `the sensor never changed` | Within 120 s the sensor's level never changed. Expected: *it changes at the magnet and changes back after it*. | the sensor's cable to the drive (its connector on the drive)<br>the magnet: present, its gap to the sensor (a few mm), the right pole facing it<br>turn through the whole range once: the magnet may sit elsewhere |
-| FAIL `the sensor changed once and stayed` | Within 120 s the level changed once and did not change back. Expected: *it changes at the magnet and changes back after it*. | the sensor stays triggered: the magnet too close, or the sensor's output shorted |
-| PASS `the sensor changes at the magnet and back (<joint> at <angle> deg, <angle> deg)` | The sensor works. The angles are the joint's at the last change to level 0 and to level 1; `?` when none was recorded. | — |
-| WARN `the repeat was not completed` | You chose the repeat, but six changes in all were not seen within 120 s. | — |
-| WARN `the trigger angle was not recorded both times` | The angle of the change to level 0 is missing from one of the two passes. | — |
-| PASS `triggered <difference> deg apart on the two passes` | The sensor triggered within 2.0° of the first pass. | — |
-| WARN `triggered <difference> deg apart on the two passes` | The two passes were more than 2.0° apart. Expected: *within 2.0 deg*. | the magnet or the sensor is loose, or the gap is so large the sensor triggers late; homing relies on this point |
+| FAIL `the sensor never changed` | Within 120 s the sensor never switched ON. Expected: *it switches ON at the magnet*. | the sensor's cable to the drive (its connector on the drive)<br>the magnet: present, its gap to the sensor (a few mm), the right pole facing it<br>turn through the whole range once: the magnet may sit elsewhere |
+| PASS `the sensor switches ON at the magnet (<joint> at <angle> deg)` | The sensor works: it switched ON at `<angle>`. | — |
+| PASS `the sensor is ON at the magnet (<joint> stands there)` | The sensor was ON when the step began: the joint stood at its magnet. | — |
+| FAIL `the sensor switched ON and stays ON` | Turned back out of the magnet, the sensor did not switch OFF within 120 s. Expected: *it switches OFF past the magnet*. | the sensor stays triggered: the magnet too close, or the sensor's output shorted |
+| PASS `the sensor switches ON at the same place each time <joint> comes the <way> way (as homing does): <angle> deg, the 3 within <spread> deg` | The three ON points lie within 2.0°: homing will stop at the same place. `<angle>` is their mean. | — |
+| WARN `the sensor switched ON <spread> deg apart coming the <way> way (<angles> deg)` | The three ON points lie more than 2.0° apart. Expected: *within 2.0 deg*. | the magnet or the sensor is loose, or the gap is so large the sensor triggers late; homing relies on this point |
+| WARN `the 3 tries were not completed (<n> done: ON at <angles> deg)` | You skipped during the tries (**Skip**, Ctrl-C or **Stop the run**), a wait for ON passed 120 s, or 6 tries gave fewer than 3 ON points reached the homing way. | Run the stage again for this result. |
+| SKIP `<joint>'s homing direction is not readable in the robot XML (<homing_direction>, <dir>)` | The joint's `<homing_direction>` or `<dir>` is missing or not 0 / 1, so the check cannot tell which way homing comes. Nothing was started. | Fix the two values in the robot's file. |
 
 ### Any step of this stage
 
@@ -245,9 +252,9 @@ Each line names the button, B1 or B2.
 |---|---|---|
 | SKIP `no connection to the robot (S0's 'Robot service' step)` | *The robot service runs* failed, so there is no connection to the robot. | Fix *The robot service runs* ([Step 1](step-1-control-box.md#the-robot-service-runs)). |
 | SKIP `the arm stayed enabled (this step needs it disabled)` | The arm was ENABLED and was not disabled within 180 s. | Support or park the arm, press **Disable** in the dashboard, then run the stage again. |
-| SKIP `skipped by the user` | You skipped a wait that skips the whole step: the wait for **Disable**, the wait for control, or any wait of the E-stop or Hall sensor step. (In the buttons and inputs steps a skip skips only that button or input: see their tables.) | — |
+| SKIP `skipped by the user` | You skipped a wait that skips the whole step: the wait for **Disable**, the wait for control, or any wait of the E-stop step, or the Hall sensor's first wait (finding the magnet; a skip during the three tries keeps what was measured: see its table). (In the buttons and inputs steps a skip skips only that button or input: see their tables.) | — |
 | SKIP `skipped by the user (Ctrl-C)` | You pressed Ctrl-C in the terminal while the step worked on its own rather than waiting for you, for example during the 2 s an output is on (the output goes back to its level first). The whole step is skipped and its results so far are not kept; the run goes on with the next step. | Run the stage again for this step's result. |
-| SKIP `the run was stopped here` | You stopped the run at a question of this step (Ctrl-C in the terminal, **Stop the run** in the dashboard): *Test the isolated inputs?*, *Test the isolated outputs?*, an output's question, or the Hall sensor's repeat question. The run ends. This line and the step's results measured before the question — the outputs already answered, or the Hall sensor's first-pass PASS — are in the report. | — |
+| SKIP `the run was stopped here` | You stopped the run at a question of this step (Ctrl-C in the terminal, **Stop the run** in the dashboard): *Test the isolated inputs?*, *Test the isolated outputs?*, or an output's question. The run ends. This line and the step's results measured before the question — the outputs already answered — are in the report. (The Hall sensor step asks no question: **Stop the run** during it ends its tries as a skip does.) | — |
 | FAIL `the check itself failed: <error type>: <message>` | The check's own code raised an error. The run goes on with the next step; the report's details hold the error's traceback. | this is a fault of the check, not necessarily of the robot — send the report |
 
 ## What's next

@@ -78,8 +78,9 @@ blend_mode:
   default: '"exact_velocity"'
   about: >-
     How a move joins the next one. `"zone"` and `"tolerance"` need `profile="toppra"`, and `"ruckig_corner"` needs
-    `profile="ruckig"` and joint moves. Without that, the moves are not refused: they run one by one, without
-    blending, and the robot's log says so.
+    `profile="ruckig"` and joint moves. A `move_joints()` or `move_linear()` (or its relative forms) with a blend above
+    0 that asks for one of them otherwise is refused with `BAD_OPTIONS` before anything is planned. The other moves
+    never blend, so for them the setting changes nothing.
   choices:
     exact_velocity: Passes exactly through each waypoint, keeping part of its speed through it.
     zone: Rounds each corner with a curve of radius `blend`.

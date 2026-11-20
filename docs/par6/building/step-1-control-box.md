@@ -58,11 +58,12 @@ Step `S0.setup`. Runs `bash <runtime>/scripts/setup_system.sh --check` (report o
 |---|---|
 | kernel | a real-time kernel (`/sys/kernel/realtime` = 1) |
 | boot | the CAN chip, SPI, UART and I2C in `/boot/firmware/config.txt`; no serial console in `cmdline.txt` |
+| sd card | the Pi 5 device trees (`/boot/firmware/bcm2712*-rpi-5-b.dtb`) with the SD card's periodic re-tuning switched off and the card at DDR50 (without its SDR104 and SDR50 modes). Linux otherwise re-tunes the card every 16 s, about 40 ms of kernel work that can land on the CAN core and hold the CAN messages up; the card still tunes at boot and after a checksum error. A Pi firmware update can replace these files; the setup script changes them again (reboot after it) |
 | python | the runtime's `.venv` on Python 3.11 with the runtime's packages |
 | groups | the user in the `dialout`, `i2c` and `gpio` groups (the UART, the OLED's I2C, the GPIO header) |
 | sudo | the commands the runtime runs with sudo, password-free (`/etc/sudoers.d/10-rcb-runtime`), when the user cannot already run them |
-| priority | `cap_sys_nice` on the `python3` binary (the real-time loop's scheduling priority; without it the loop refuses to start) |
-| service | `autorun.service` and `autorun.sh` installed and enabled, with the memory-lock drop-in (`LimitMEMLOCK=infinity`) |
+| priority | `cap_sys_nice` on the Python binary the runtime's `.venv` uses (the real-time loop's scheduling priority; without it the loop refuses to start; an `apt upgrade` of Python removes it, so run the check again after one) |
+| service | `autorun.service` and `autorun.sh` installed and enabled, with the memory-lock drop-in (`LimitMEMLOCK=infinity`) and the real-time drop-in (`LimitRTPRIO=99`: the loop's priority under the service, also after an upgrade removed the capability) |
 | logs | the system log limits (the journal 200 MB, syslog 50 MB, logrotate hourly) |
 
 **Pass rule:** no `MISSING` line and the script's exit code 0. `NOTE` lines do not change the verdict; they are kept in the report's details with the script's output.
@@ -120,9 +121,10 @@ The Result column shows what the check prints after the step's title.
 
 | Result | What it means | What to check |
 |---|---|---|
-| FAIL `the configuration does not load: <error type>: <message>` | Reading the files failed; the message says where. The later steps that need the configuration cannot use it. | `<runtime>/config/system.xml: <robot> must name a file in robots/, <gripper> one in grippers/`<br>an XML syntax error: the message names the file and the line |
+| FAIL `the configuration does not load: <error type>: <message>` | Reading the files failed; the message says where. The later steps that need the configuration cannot use it. | `<runtime>/config/system.xml: <active_robot> must name a file in robots/, <active_gripper> one in grippers/ ('none' = no gripper)`<br>an XML syntax error: the message names the file and the line |
 | FAIL `robot <robot> (<n> joints), gripper <gripper> — <n> problem(s) in the robot / gripper XML` | The files load, but the validator found at least one `[ERROR]`. `(on CAN)` follows the gripper's name for a CAN gripper. | Each problem the validator found, one per line, `[ERROR]` and `[WARNING]` alike. |
-| PASS `robot <robot> (<n> joints), gripper <gripper>` | The files load and validate. `(on CAN)` follows the gripper's name for a CAN gripper. | — |
+| WARN `robot <robot> (<n> joints), gripper <gripper> — <n> warning(s) in the robot / gripper XML` | The files load and validate, but the validator warned: for example a joint whose drive caps it below its speed limit, or a gripper file whose values were never measured on that gripper (`<not_measured>`). `(on CAN)` follows the gripper's name for a CAN gripper. | Each warning, one per line. |
+| PASS `robot <robot> (<n> joints), gripper <gripper>` | The files load and validate, without a warning. `(on CAN)` follows the gripper's name for a CAN gripper. | — |
 
 ### The control box version (`S0.pcb`)
 

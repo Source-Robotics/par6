@@ -78,7 +78,7 @@ The tool exits with `0` when nothing failed, `1` when a step failed, and `2` whe
 | 2 | [Step 3: E-stop, buttons, I/O and the Hall sensor](step-3-io.md) | powered, DISABLED | the E-stop, the box's buttons, the isolated inputs and outputs, the Hall sensor | you turn one joint by hand |
 | 3 | [Step 4: Joint test moves](step-4-joint-test.md) | ENABLED, homed or not | each joint moves, the right way, freely | each joint a few degrees and back |
 | 4 | [Step 5: The first homing](step-5-homing.md) | ENABLED | the homing; a failure is explained | every joint to its endstop |
-| 5 | [Step 6: The homed arm](step-6-homed-arm.md) | ENABLED, homed | how far each joint turns, its friction, a quiet hold, the gripper, a stop part-way | each joint a visible amount and back |
+| 5 | [Step 6: The homed arm](step-6-homed-arm.md) | ENABLED, homed | the gripper, a stop part-way | the gripper's jaws, J1 30 deg and back |
 
 Run the stages in order the first time: each one relies on what the earlier ones checked.
 
@@ -94,7 +94,7 @@ Every step gives one or more results:
 | **SKIP** | Not checked, and the line says why: you skipped it, a step before it failed, the arm was in the wrong state, or the robot refused the step. |
 | **INFO** | Information, not a verdict. |
 
-The run's overall result is FAIL when any step failed, else WARN when any step warned, else PASS.
+The run's overall result is FAIL when any step failed, else WARN when any step warned, else PASS when at least one step passed. A run in which no step passed, warned or failed (every step skipped, or only INFO) is **INCOMPLETE**: nothing was checked. The command line's exit code: 0 PASS or WARN, 1 FAIL, 2 stopped before the end, 3 INCOMPLETE.
 
 When a stage ends with a FAIL, the check asks *Stage N has a FAIL — fix it first (the hints say what to check). Go on to stage M anyway?* before the next stage. Answer no, fix the cause, and run that stage again.
 
