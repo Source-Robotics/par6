@@ -503,6 +503,7 @@ nav:
               - control_holder: programming/commands/robot-control/control_holder.md
               - holds_control: programming/commands/robot-control/holds_control.md
               - set_force_confirm: programming/commands/robot-control/set_force_confirm.md
+              - accept_homing_reference: programming/commands/robot-control/accept_homing_reference.md
           - Waiting:
               - programming/commands/waiting/index.md
               - wait_idle: programming/commands/waiting/wait_idle.md
@@ -519,6 +520,7 @@ nav:
               - set_blending: programming/commands/motion-settings/set_blending.md
               - set_ik_solver: programming/commands/motion-settings/set_ik_solver.md
               - set_completion_policy: programming/commands/motion-settings/set_completion_policy.md
+              - get_motion_settings: programming/commands/motion-settings/get_motion_settings.md
           - Jogging:
               - programming/commands/jogging/index.md
               - jog: programming/commands/jogging/jog.md
@@ -527,6 +529,7 @@ nav:
               - set_jog_profile: programming/commands/jogging/set_jog_profile.md
               - set_jog_jerk_factor: programming/commands/jogging/set_jog_jerk_factor.md
               - set_jog_control_mode: programming/commands/jogging/set_jog_control_mode.md
+              - jog_alive: programming/commands/jogging/jog_alive.md
           - Gripper:
               - programming/commands/gripper/index.md
               - GripperResult: programming/commands/gripper/GripperResult.md
@@ -540,10 +543,16 @@ nav:
               - calibrate_gripper: programming/commands/gripper/calibrate_gripper.md
               - set_gripper_ctrl_mode: programming/commands/gripper/set_gripper_ctrl_mode.md
               - set_gripper: programming/commands/gripper/set_gripper.md
+              - begin_gripper_change: programming/commands/gripper/begin_gripper_change.md
+              - end_gripper_change: programming/commands/gripper/end_gripper_change.md
+              - store_gripper_tool_id: programming/commands/gripper/store_gripper_tool_id.md
           - I/O:
               - programming/commands/io/index.md
               - set_digital_output: programming/commands/io/set_digital_output.md
               - get_digital_input: programming/commands/io/get_digital_input.md
+              - beep: programming/commands/io/beep.md
+              - play_tune: programming/commands/io/play_tune.md
+              - play_sound: programming/commands/io/play_sound.md
           - Status and data:
               - programming/commands/status/index.md
               - get_joints: programming/commands/status/get_joints.md
@@ -555,6 +564,8 @@ nav:
               - get_health: programming/commands/status/get_health.md
               - get_hardware: programming/commands/status/get_hardware.md
               - get_versions: programming/commands/status/get_versions.md
+              - read_drive_parameters: programming/commands/status/read_drive_parameters.md
+              - get_drive_parameters: programming/commands/status/get_drive_parameters.md
           - Safety and dynamics:
               - programming/commands/safety-and-dynamics/index.md
               - set_gravity_comp: programming/commands/safety-and-dynamics/set_gravity_comp.md
@@ -613,6 +624,11 @@ nav:
               - set_recipe: programming/commands/diagnostics/set_recipe.md
               - reload_recipes: programming/commands/diagnostics/reload_recipes.md
               - reload_filters: programming/commands/diagnostics/reload_filters.md
+              - identify_arm: programming/commands/diagnostics/identify_arm.md
+              - write_drive_parameter: programming/commands/diagnostics/write_drive_parameter.md
+              - save_drive_config: programming/commands/diagnostics/save_drive_config.md
+              - save_drive_parameter_to_xml: programming/commands/diagnostics/save_drive_parameter_to_xml.md
+              - set_sound: programming/commands/diagnostics/set_sound.md
       - Reference:
           - Error and event codes: programming/references/error-codes.md
           - Telemetry tags: programming/references/telemetry-tags.md

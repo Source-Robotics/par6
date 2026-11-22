@@ -77,6 +77,12 @@ CATALOG = {
     "SW_ESTOP": _e(1002, "Software emergency stop active",
                    "A software emergency stop was set by a command or the dashboard.", _HARD,
                    "Release the software E-stop. Clear errors, then enable the robot."),
+    "ESTOP_CHANNEL_FAULT": _e(1003, "E-stop channels disagree",
+                              "The control box reads the E-stop on two channels, and they disagreed for longer than "
+                              "contact bounce: one read pressed, the other released. A broken wire, a loose connector "
+                              "or a worn contact on one channel. The robot treats the E-stop as pressed.", _HARD,
+                              "Check the E-stop's wiring and contacts on both channels. Once both agree again, clear "
+                              "errors, then enable the robot."),
     "OUT_OF_RANGE": _e(1101, "Joint outside its software limit",
                        "The joint's measured position went past its software limit while the robot moved it. A "
                        "collision, a push or a move the limits should have stopped can cause this.",
@@ -131,6 +137,23 @@ CATALOG = {
                            "The check runs in warn-only mode.", _WARN,
                            "If this was normal motion, raise <tracking_limit_deg> for the joint before the check is "
                            "set to stop."),
+    "COMMAND_JUMP": _e(1207, "Commanded motion beyond the limits",
+                       "What the robot commanded a joint jumped beyond its speed or acceleration limit times the margin,"
+                       " or past its soft limits. Every mode plans within those limits, so this is a fault in the "
+                       "robot's software; RTI.log names the value.", _HARD,
+                       "Send RTI.log and the support bundle to the developers. Clear errors, then enable the robot."),
+    "COMMAND_JUMP_WARNING": _e(1208, "Commanded motion beyond the limits",
+                               "What the robot commanded a joint jumped beyond its speed or acceleration limit times "
+                               "the margin, or past its soft limits. The check runs in warn-only mode.", _WARN,
+                               "Send RTI.log (it has the value and the peak) to the developers before the check is "
+                               "set to stop."),
+    "COMMAND_NOT_A_NUMBER": _e(1209, "Commanded value not a number",
+                               "What the robot commanded a joint, its position or its speed, was not a number (NaN "
+                               "or infinite). Every mode computes finite values, so this is a fault in the robot's "
+                               "software; RTI.log names the joint and the value.",
+                               _HARD + " Meanwhile the joint holds where it is measured, and RTI keeps running.",
+                               "Send RTI.log and the support bundle to the developers. Clear errors, then enable "
+                               "the robot."),
     "ZONE_VIOLATION": _e(1301, "Safety zone violated",
                          "The tool or a tool sphere left an allowed zone or entered a forbidden zone of the active "
                          "cell. The message names the zone.",
@@ -210,6 +233,57 @@ CATALOG = {
                                    _WARN,
                                    "Lower the joint's speed gains (KPV, KPP). If that does not help, check the "
                                    "encoder magnet and the mechanics."),
+    "NOT_CALIBRATED": _drive(2111, "the joint", "Motor not calibrated",
+                             "The drive of {part} reports a fault and that its motor is not calibrated (for example "
+                             "after a firmware update that did not keep the calibration).",
+                             "Calibrate the motor with its shaft free (the drive manual's calibration), or flash the "
+                             "firmware it had before. Clear errors, then home the robot again."),
+    "DRIVE_FAULT": _drive(2112, "the joint", "Drive fault without a named cause",
+                          "The drive of {part} reports a fault but none of the faults the robot knows (for example a "
+                          "firmware image made for the other drive product).",
+                          "Read the drive's state in the dashboard's motor table. Clear errors; if it comes back, check "
+                          "the drive's firmware and wiring."),
+    "DRIVE_CHANGED_WARNING": _e(2113, "Joint's drive replaced or recalibrated",
+                                "At start the drive of this joint reported another board id (or calibration id) than "
+                                "the one this arm had: the arm was recognised by its other drives. The start-up log "
+                                "names both.",
+                                "Warning only: the robot runs as usual. If the joint homes at its usual spot, that "
+                                "homing stores the new drive and the warning goes; if it homes off its spot, homing "
+                                "asks first.",
+                                "Nothing, if the drive was replaced or recalibrated on purpose: home the robot. If not, "
+                                "check which drive is in that joint."),
+    "GAINS_MISMATCH_WARNING": _e(2114, "Drive holds other gains than the robot sent",
+                                 "After the start-up read of the drives' parameters, this drive held other gains or "
+                                 "limits than RTI sent it from the robot XML, or a joint coasted when idle instead of "
+                                 "braking (a lost config frame, or the drive changed since; RTI sends the brake again). "
+                                 "The start-up log names each value.",
+                                 "Warning only: the robot keeps running, but that joint runs the drive's values. The "
+                                 "warning stays until the robot service restarts.",
+                                 "Restart the robot service (it sends the configuration again); if it comes back, check "
+                                 "that joint's CAN cable. The Drive parameters tab shows what the drive holds."),
+    "DRIVE_PRODUCT_MISMATCH": _e(2115, "Drive is not the product the robot file names",
+                                 "At start this drive reported another product than its <driver_type> in the robot or "
+                                 "gripper XML: a stepper drive where a brushless one is named, or the other way round.",
+                                 "The robot stops and cannot be enabled: the drive would run gains and limits meant "
+                                 "for another driver.",
+                                 "Fit the drive the XML names, or correct its <driver_type>, then restart the robot "
+                                 "service."),
+    "GRIPPER_TOOL_MISMATCH": _e(2116, "Gripper is not the one the gripper file names",
+                                "The gripper's drive reports a tool id (the gripper it is built into) other than the "
+                                "<tool_id> in the active gripper XML: for example a gripper with another rail or "
+                                "motor, or another kind of gripper. The log names both.",
+                                "The robot stops and cannot be enabled: the gripper XML's tool length, mass and "
+                                "collision model would be wrong for every move and check.",
+                                "Select the gripper XML of the gripper that is fitted (<active_gripper> in "
+                                "config/system.xml), or, if the drive's id is wrong, store the right one from the "
+                                "Gripper tab (store_gripper_tool_id()). The check clears within a few seconds."),
+    "KT_MISMATCH_WARNING": _e(2110, "Drive's torque constant far from the robot file",
+                              "At start a drive reported a torque constant (Kt) further from the robot XML's <kt> "
+                              "than <kt_tolerance> in config/system.xml allows. The start-up log names both values.",
+                              "Warning only: the robot keeps running and uses the robot XML's Kt for that joint. The "
+                              "warning stays until the robot service restarts.",
+                              "Check the drive's motor settings (its motor preset) and the robot XML's <kt>, then "
+                              "restart the robot service."),
     "GRIPPER_MOTOR_TEMPERATURE": _drive(2201, "the gripper motor", "Gripper motor overheating",
                                         "The drive reports that {part} is too hot.",
                                         "Let the gripper motor cool down. Clear errors, then enable the robot."),
@@ -266,6 +340,13 @@ CATALOG = {
     "EXEC_LINK_LOST": _e(3101, "Executor stopped responding",
                          "The command executor went silent while the robot ran EXEC motion.", _HARD,
                          "Restart the service. Clear errors, then enable the robot."),
+    "EXEC_DISCONTINUITY": _e(3103, "EXEC trajectory did not continue from the arm",
+                             "A trajectory batch started farther from where the arm was commanded to be than the "
+                             "joints can move in one tick (2 x their speed limit): RTI refused it before it moved and "
+                             "dropped the program. A planner fault, or a program planned from a stale position.",
+                             _HARD,
+                             "Clear errors and run the program again. If it repeats, send the logs (RTI.log names the "
+                             "joint and the distance)."),
     "RTI_LINK_LOST": _e(3102, "External PC stopped sending",
                         "The PC that held RTI control stopped sending setpoints.", _STREAM,
                         "Check the network and the PC's program. " + _AGAIN_RTI),
@@ -348,6 +429,12 @@ CATALOG = {
                                 "This is an internal planner check.", _MOVE,
                                 "Lower the move's speed or acceleration, or use another profile. Report it if it "
                                 "repeats."),
+    # Review M7 (2026-11-22): every lane had an acceleration backstop, none a speed one.
+    "VELOCITY_LIMIT_VIOLATION": _e(5013, "Planned speed over its limit",
+                                   "The planned trajectory would drive a joint faster than its speed limit. This is "
+                                   "an internal planner check; nothing was sent.", _MOVE,
+                                   "Lower the move's speed, or move the tool away from a singularity (a wrist "
+                                   "stretched straight). Report it if it repeats."),
     "DURATION_INFEASIBLE": _e(5010, "Requested duration too short",
                               "The move cannot be done in the requested duration within the limits.", _MOVE,
                               "Ask for a longer duration (the message gives the shortest possible), or leave the "
@@ -392,6 +479,12 @@ CATALOG = {
     "BAD_ARGUMENTS": _e(5110, "Invalid curve arguments",
                         "A curve command has the wrong number of values or an unknown frame.", _MOVE,
                         "Check the command's arguments against the command reference."),
+    "BLEND_DEGRADED": _e(5111, "Blend not possible: moves run one by one",
+                         "A chain of blended moves could not be planned as one path (a corner past a limit, a zone or "
+                         "the arm itself, or a planning failure), so each move runs on its own and stops at its "
+                         "target.", "Warning only: the moves run, without the blended corners.",
+                         "Make the blend smaller, or move the corner away from the limit, zone or obstacle the "
+                         "message names."),
     "TOPPRA_UNAVAILABLE": _e(5201, "TOPPRA profile unavailable",
                              "The TOPPRA profile was requested, but its package cannot be imported.", _MOVE,
                              "Install the toppra package, or choose another profile."),
@@ -469,7 +562,7 @@ CATALOG = {
                          "angles had another meaning. A pose it sends could turn the tool to another orientation.",
                          _REFUSED,
                          "Use the robotclient that came with the robot's runtime. A client that sends raw JSON adds "
-                         "\"protocol\": 2 to each message."),
+                         "\"protocol\": 3 to each message."),
     "NO_GRIPPER": _e(6023, "No gripper", "The robot has no CAN gripper, so a gripper command cannot run.", _REFUSED,
                      "Leave gripper commands out of the program, or select a CAN gripper as <active_gripper> in "
                      "config/system.xml and restart the robot service."),
@@ -488,6 +581,13 @@ CATALOG = {
                       "it. The message gives RTI's reason, for example a setting not allowed in this real-time mode, "
                       "a name it does not know, or a file it could not use.", _REFUSED,
                       "Do what the message says, then send the command again."),
+    "GRIPPER_SWAP_FAILED": _e(6027, "Gripper change not completed",
+                              "Applying another gripper's file did not complete: system.xml could not be saved, RTI "
+                              "could not apply the file, or the restart that follows did not start. The message names "
+                              "the step.",
+                              "When nothing was applied, the active gripper is unchanged. When RTI already applied it, "
+                              "the arm cannot be enabled until the robot service restarts.",
+                              "Do what the message says: fix system.xml and try again, or restart the robot service."),
     "CONTROL_HELD": _e(6101, "Control held by another client", "Another client holds control of the robot.",
                        _REFUSED,
                        "Release control on that client, or take control. A forced takeover asks for confirmation "
@@ -519,11 +619,17 @@ CATALOG = {
                          "refuses a session that would begin with a jump.", _STREAM,
                          "Start the stream from the arm's measured position (the state packets give it). "
                          + _AGAIN_RTI),
-    "RTI_NO_SEND_TIME": _e(6205, "PC packet without its send time",
-                           "A hard-RTI position command arrived without the PC's send time. Hard RTI follows the PC's "
-                           "own timing and needs it.", _STREAM,
-                           "Keep send times on in the client (the default), or use SOFT_RTI for a sender without "
-                           "them. " + _AGAIN_RTI),
+    "RTI_NO_SEND_TIME": _e(6205, "PC packet without a usable send time",
+                           "A hard-RTI position command arrived without the PC's send time, or the send times stopped "
+                           "advancing from one packet to the next (a clock that stands still or is too coarse). Hard "
+                           "RTI follows the PC's own timing and needs it.", _STREAM,
+                           "Keep send times on in the client (the default; it stamps a fine-grained clock), or use "
+                           "SOFT_RTI for a sender without them. " + _AGAIN_RTI),
+    "RTI_BAD_VALUE": _e(6207, "PC packet with a value that is not a number",
+                        "A command packet from the PC carried a value that is not a finite number (NaN or "
+                        "infinite).", _STREAM,
+                        "Check the PC program's targets, torques and feedforward before sending them. "
+                        + _AGAIN_RTI),
 
     # ---------------------------------------------------------------- 7xxx configuration files
     "ZONE_CONFIG": _e(7001, "Cell file unreadable", "The safety-zone cell file could not be read.",
@@ -549,6 +655,19 @@ CATALOG = {
                         _WARN,
                         "Check the CPU load and temperature, and whether a drive went silent. Heavy jobs on the Pi "
                         "slow the loop."),
+    "DISK_LOW_WARNING": _e(8003, "Memory card nearly full",
+                           "The Pi's memory card has less than 500 megabytes free. A full card stops the logs, the "
+                           "incident recordings and every saved setting, and can leave a configuration file cut short.",
+                           _WARN,
+                           "Free space: run the disk cleanup tool (it removes old editor caches and installers), "
+                           "delete old recordings in the Recordings tab, or move large files off the Pi."),
+    # Review I4 (2026-11-22, the user: detect and show it, restart nothing): supervisor/hang_check.py.
+    "PROCESS_HUNG_WARNING": _e(8004, "Program not responding",
+                               "A program of the robot software is still running but has stopped working: its sign "
+                               "of work has not moved for longer than its limit. The error names the program.",
+                               _WARN + " The program is not restarted on its own.",
+                               "Make the arm safe, then restart the named program from the control box menu, or "
+                               "restart the robot service. If it happens again, send the logs."),
     "LOOP_CRITICAL": _e(8002, "Control loop critically slow",
                         "RTI's control loop was critically slow: its period stayed over 1.5 times nominal for a "
                         "second, or one tick took over 3 times nominal.", _HARD,
@@ -579,6 +698,9 @@ CATALOG = {
     "FREE_JOINT": _info(9021, "Joint freed for hand turning"),
     "JOINT_TEST": _info(9022, "Joint test move"),
     "STOPPED_ON_DISCONNECT": _info(9023, "Stopped: the controlling client left"),
+    "HOMING_QUESTION": _info(9024, "Homing asks about a joint"),
+    "DRIVE_CAPTURE_SAVED": _info(9025, "A drive's own recording of its fault saved"),
+    "GRIPPER_CHANGE": _info(9026, "The gripper change began or ended"),
 }
 
 ERROR_DESCRIPTIONS = CATALOG          # the old name (utility/error_checks.py, nets)

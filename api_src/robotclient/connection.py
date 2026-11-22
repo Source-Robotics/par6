@@ -78,8 +78,9 @@ class Connection:
 
         # The program's callbacks run on a thread of their own, in arrival order (2026-10-24): on the receiver
         # thread a command sent from a callback could not get its reply — only the receiver delivers replies.
-        self._callbacks = queue.SimpleQueue()  # (name, fn, arg)
-        self._callback_thread = None
+        self._callbacks = queue.SimpleQueue()  # (name, fn, arg); None = the end mark (_end_callbacks)
+        self._callback_thread = None           # the thread reading _callbacks now; None once told to end
+        self._callback_last = None             # the thread started last: a new one waits for it (one at a time)
         self._callback_lock = threading.Lock()
         self._closing = False                  # disconnect() runs: the receiver's end is DISCONNECTED, not a loss
 
@@ -185,6 +186,7 @@ class Connection:
                 pass
             sock.close()
         self._fail_all("DISCONNECTED", "connection closed")
+        self._end_callbacks()                  # after the failures above: their callbacks still run (2026-11-22)
 
     @property
     def connected(self):
@@ -243,11 +245,19 @@ class Connection:
         except OSError:
             pass
         finally:
+            if self._sock is not None and self._sock is not sock:
+                # A newer connect() owns this Connection now (a fast disconnect() + connect()): this receiver's end is
+                # the OLD socket's, and its clean-up would mark the new connection lost and fail its commands (2026-11-22,
+                # found by the dry-run review). Nothing of the old connection is left to clean (disconnect() did).
+                return
             self._connected = False
             if self._closing:                   # our own disconnect(): it reports DISCONNECTED (2026-10-24)
                 self._fail_all("DISCONNECTED", "connection closed")
             else:
                 self._fail_all("CONNECTION_LOST", "receiver stopped")
+            # The connection's last callbacks are queued (this thread queues every other one): the callback thread
+            # ends after them, also when the connection was lost rather than closed (2026-11-22).
+            self._end_callbacks()
 
     def _dispatch(self, line):
         try:
@@ -298,19 +308,22 @@ class Connection:
                 self._last_gripper = (cid, int(msg["gripper_object"]))
         # clear from outstanding + wake wait_idle (outside _lock to avoid nesting)
         if status in ("complete", "error"):
-            with self._idle_cv:
-                self._outstanding.discard(cid)
-                self._idle_cv.notify_all()
+            # A failure is RECORDED BEFORE wait_idle wakes (review P3, 2026-11-20): woken first, a waiter could read
+            # take_motion_errors() before the append and report [] for a move that failed.
             # p.queued (set on the earlier "queued" ack) confirms this was a motion
             # command, not just any pending happening to see status=="complete".
-            if status == "complete" and p.queued and self.on_motion_complete:
-                self._call_back("on_motion_complete", self.on_motion_complete, cid)
-            elif status == "error" and p.queued:
+            failure = None
+            if status == "error" and p.queued:
                 failure = {"id": cid, "code": p.error[0], "message": p.error[1], **p.error_info}
                 with self._lock:
                     self._motion_errors.append(failure)
-                if self.on_motion_error:
-                    self._call_back("on_motion_error", self.on_motion_error, dict(failure))
+            with self._idle_cv:
+                self._outstanding.discard(cid)
+                self._idle_cv.notify_all()
+            if status == "complete" and p.queued and self.on_motion_complete:
+                self._call_back("on_motion_complete", self.on_motion_complete, cid)
+            elif failure is not None and self.on_motion_error:
+                self._call_back("on_motion_error", self.on_motion_error, dict(failure))
         p.ack.set()
         p.done.set()
 
@@ -328,20 +341,41 @@ class Connection:
 
     def _call_back(self, name, fn, arg):
         """Hand a program's callback to the callback thread (2026-10-24): on the receiver thread a command sent from a
-        callback (robot.stop() in on_motion_error) waited 5 s for a reply only the busy receiver could deliver."""
+        callback (robot.stop() in on_motion_error) waited 5 s for a reply only the busy receiver could deliver.
+
+        A thread is started when there is none: at a connection's first callback, or after the last one ended
+        (_end_callbacks). It first waits for the thread before it, so callbacks still run one at a time, in order.
+        Queued under the lock, so an end mark never falls between starting a thread and its first callback."""
         with self._callback_lock:
             if self._callback_thread is None or not self._callback_thread.is_alive():
-                self._callback_thread = threading.Thread(target=self._run_callbacks, daemon=True,
-                                                         name="RobotClientCallbacks")
+                before = self._callback_last
+                self._callback_thread = self._callback_last = threading.Thread(
+                    target=self._run_callbacks, args=(before,), daemon=True, name="RobotClientCallbacks")
                 self._callback_thread.start()
-        self._callbacks.put((name, fn, arg))
+            self._callbacks.put((name, fn, arg))
 
-    def _run_callbacks(self):
-        """The callback thread: every callback in arrival order. An exception one raises is printed and dropped
-        (2026-10-24): on the receiver thread it ended the receiver, so the client called itself disconnected and
-        refused every command, stop() too, while the robot kept the connection and this client's control."""
+    def _end_callbacks(self):
+        """The connection has ended (disconnect(), or the receiver's end): the callback thread runs every callback
+        queued so far — the ended connection's failures included — and then ends (2026-11-22: it waited for the next
+        callback for ever, one idle thread left per connect / disconnect). Never joined here: a callback may itself
+        call disconnect()."""
+        with self._callback_lock:
+            if self._callback_thread is not None and self._callback_thread.is_alive():
+                self._callbacks.put(None)       # the end mark, behind everything queued before it
+            self._callback_thread = None
+
+    def _run_callbacks(self, before=None):
+        """The callback thread: every callback in arrival order, until the end mark (None). An exception one raises
+        is printed and dropped (2026-10-24): on the receiver thread it ended the receiver, so the client called itself
+        disconnected and refused every command, stop() too, while the robot kept the connection and this client's
+        control. `before`: the thread started before this one, which reads the queue up to its end mark first."""
+        if before is not None:
+            before.join()
         while True:
-            name, fn, arg = self._callbacks.get()
+            item = self._callbacks.get()
+            if item is None:
+                return
+            name, fn, arg = item
             try:
                 fn(arg)
             except Exception:

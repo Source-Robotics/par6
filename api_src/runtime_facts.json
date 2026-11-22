@@ -1,8 +1,23 @@
 {
   "immediate_codes": {
+    "accept_homing_reference": [
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "beep": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "begin_gripper_change": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "calibrate_gripper": [
       "NO_GRIPPER",
-      "RTI_NOT_RUNNING"
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
     ],
     "capture_telemetry": [
       "BAD_ARGS",
@@ -18,11 +33,18 @@
       "RTI_NOT_RUNNING",
       "ENABLE_REJECTED"
     ],
+    "end_gripper_change": [
+      "BAD_ARGS",
+      "GRIPPER_SWAP_FAILED",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "enter_exec_mode": [
       "RTI_NOT_RUNNING",
       "MODE_REJECTED"
     ],
     "enter_flashing_mode": [
+      "BAD_ARGS",
       "RTI_NOT_RUNNING",
       "MODE_REJECTED"
     ],
@@ -46,12 +68,16 @@
       "BAD_PIN",
       "RTI_NOT_RUNNING"
     ],
+    "get_drive_parameters": [
+      "BAD_ARGS"
+    ],
     "get_hardware": [],
     "get_health": [],
     "get_joint_walls": [],
     "get_joints": [
       "RTI_NOT_RUNNING"
     ],
+    "get_motion_settings": [],
     "get_pose": [
       "RTI_NOT_RUNNING"
     ],
@@ -67,6 +93,10 @@
       "RTI_NOT_RUNNING",
       "MODE_REJECTED"
     ],
+    "identify_arm": [
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "is_reachable": [
       "BAD_ARGS",
       "NO_ROBOT_MODEL",
@@ -74,7 +104,11 @@
     ],
     "jog": [
       "BAD_ARGS",
-      "RTI_NOT_RUNNING"
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "jog_alive": [
+      "BAD_ARGS"
     ],
     "jog_stop": [
       "RTI_NOT_RUNNING"
@@ -87,7 +121,24 @@
     "pause": [
       "RTI_NOT_RUNNING"
     ],
-    "release_control": [],
+    "play_sound": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "play_tune": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "read_drive_parameters": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "release_control": [
+      "REJECTED"
+    ],
     "release_safety_stop": [
       "RTI_NOT_RUNNING"
     ],
@@ -188,6 +239,15 @@
       "RTI_NOT_RUNNING",
       "MODE_REJECTED"
     ],
+    "save_drive_config": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "save_drive_parameter_to_xml": [
+      "BAD_ARGS",
+      "INTERNAL"
+    ],
     "save_joint_walls": [
       "SAVE_FAILED"
     ],
@@ -258,7 +318,8 @@
     ],
     "set_jog_accel": [
       "BAD_ARGS",
-      "RTI_NOT_RUNNING"
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
     ],
     "set_jog_control_mode": [
       "BAD_ARGS",
@@ -267,7 +328,8 @@
     ],
     "set_jog_jerk_factor": [
       "BAD_ARGS",
-      "RTI_NOT_RUNNING"
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
     ],
     "set_jog_profile": [
       "BAD_ARGS",
@@ -297,7 +359,8 @@
     "set_pid_gains": [
       "BAD_ARGS",
       "REJECTED",
-      "RTI_NOT_RUNNING"
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
     ],
     "set_profile": [
       "BAD_ARGS",
@@ -308,6 +371,12 @@
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],
+    "set_sound": [
+      "BAD_ARGS",
+      "INTERNAL",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "stop": [
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
@@ -315,12 +384,23 @@
     "stop_capture": [
       "CAPTURE_REFUSED"
     ],
+    "store_gripper_tool_id": [
+      "BAD_ARGS",
+      "NO_GRIPPER",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "take_control": [
       "BAD_ARGS",
       "CONFIRM_BUSY",
       "CONFIRM_REQUIRED",
       "CONTROL_HELD",
       "INTERNAL"
+    ],
+    "write_drive_parameter": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
     ]
   },
   "queued_refusals": [
@@ -328,6 +408,8 @@
     "CLIENT_TOO_OLD",
     "REJECTED",
     "CONTROL_HELD",
+    "RTI_NOT_RUNNING",
+    "BAD_ARGS",
     "MOTION_ABORTED",
     "BAD_OPTIONS",
     "QUEUE_FULL"

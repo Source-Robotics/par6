@@ -310,10 +310,12 @@ if data.ok:
               "stop": ["RTI_NOT_RUNNING", "RTI_REFUSED"],
               "home": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING", "MODE_REJECTED"],
               "release_safety_stop": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING"],
-              "enter_flashing_mode": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING", "MODE_REJECTED"],
+              # runtime 3.0.0 (traced 2026-11-22): a raw argument other than true / false is BAD_ARGS, before RTI
+              "enter_flashing_mode": ["REJECTED", "CONTROL_HELD", "BAD_ARGS", "RTI_NOT_RUNNING", "MODE_REJECTED"],
               "exit_flashing_mode": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING"],
               "safety_stop": ["RTI_NOT_RUNNING", "MODE_REJECTED"], "clear_errors": ["RTI_NOT_RUNNING"],
-              "release_control": [],
+              # runtime 3.0.0 (traced 2026-11-22): refused while its holder's own moves still run
+              "release_control": ["REJECTED"],
               "enter_exec_mode": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING", "MODE_REJECTED"],
               "pause": ["REJECTED", "RTI_NOT_RUNNING"], "resume": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING"]}
     for name, want in TRACED.items():

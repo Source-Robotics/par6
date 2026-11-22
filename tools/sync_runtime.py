@@ -204,7 +204,14 @@ def _handler_codes(source: str, table: str = "IMMEDIATE_HANDLERS") -> dict[str, 
 
         for root in roots:
             visit(root)
-        return list(dict.fromkeys(codes))
+        ordered = list(dict.fromkeys(codes))
+        # RTI_NOT_RUNNING can only come once RTI is asked, which a handler does LAST, after its own checks: it goes
+        # after the handler's own codes whatever their place in the source (runtime 3.0.0: enter_flashing_mode asks
+        # RTI in an early branch above its argument check, and the page listed BAD_ARGS after RTI_NOT_RUNNING).
+        if "RTI_NOT_RUNNING" in ordered:
+            ordered.remove("RTI_NOT_RUNNING")
+            ordered.append("RTI_NOT_RUNNING")
+        return ordered
 
     # The codes RTI, the real-time controller, can refuse each command with (runtime 2026-10-25: every command the
     # executor passes to RTI replies with RTI's answer): command_executor.RTI_ANSWER_CODES, after the handler's own.

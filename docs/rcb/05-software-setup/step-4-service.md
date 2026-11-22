@@ -8,10 +8,10 @@ it sets up:
 - **Password-free sudo** for the commands the runtime runs with `sudo` (bringing up `can0`, placing the CAN chip's
   interrupt threads, the display menu's reboot and power off), in `/etc/sudoers.d/10-rcb-runtime`, only where your
   user still needs a password for them.
-- **Real-time priority:** the capability `cap_sys_nice` on the `python3` program. Without it the real-time loop
-  refuses to start.
 - **The service:** `autorun.service`, and `autorun.sh` next to the repository folder, enabled but not started, with
-  `LimitMEMLOCK=infinity` so the real-time loop can lock its memory.
+  `LimitMEMLOCK=infinity` so the real-time loop can lock its memory and `LimitRTPRIO=99`, the real-time loop's
+  priority. No capability on the `python3` program is needed; the check notes one left from an older setup, with the
+  command that removes it.
 - **Log limits:** the journal at 200 MB, syslog at 50 MB.
 
 Run it from the runtime's folder, with the addresses of the PCs that may send commands (more in
@@ -33,9 +33,8 @@ changes nothing that is already right.
     followed by the command that fixes it. Run the check with the arm disabled: it starts a Python that imports the
     runtime's packages, and that slows the real-time loop for a few seconds.
 
-Enable no other service for the runtime. The runtime also has an older template, `rcb-runtime.service`
-(`scripts/install_service.sh`), which has never been tested on a clean machine; with both enabled, two supervisors
-start, and the check above reports it.
+`autorun.service` is the runtime's only service. A second copy of the runtime started next to it (by hand, or from
+another service) refuses to start and names the one that runs.
 
 ## Starting and stopping
 

@@ -62,8 +62,8 @@ Step `S0.setup`. Runs `bash <runtime>/scripts/setup_system.sh --check` (report o
 | python | the runtime's `.venv` on Python 3.11 with the runtime's packages |
 | groups | the user in the `dialout`, `i2c` and `gpio` groups (the UART, the OLED's I2C, the GPIO header) |
 | sudo | the commands the runtime runs with sudo, password-free (`/etc/sudoers.d/10-rcb-runtime`), when the user cannot already run them |
-| priority | `cap_sys_nice` on the Python binary the runtime's `.venv` uses (the real-time loop's scheduling priority; without it the loop refuses to start; an `apt upgrade` of Python removes it, so run the check again after one) |
-| service | `autorun.service` and `autorun.sh` installed and enabled, with the memory-lock drop-in (`LimitMEMLOCK=infinity`) and the real-time drop-in (`LimitRTPRIO=99`: the loop's priority under the service, also after an upgrade removed the capability) |
+| priority | checked only: the real-time loop's priority comes from the service's real-time drop-in (the next row), so the Python binary needs no capability; a `cap_sys_nice` left from an older setup is a `NOTE` with the command that removes it |
+| service | `autorun.service` and `autorun.sh` installed and enabled, with the memory-lock drop-in (`LimitMEMLOCK=infinity`) and the real-time drop-in (`LimitRTPRIO=99`: the loop's priority) |
 | logs | the system log limits (the journal 200 MB, syslog 50 MB, logrotate hourly) |
 
 **Pass rule:** no `MISSING` line and the script's exit code 0. `NOTE` lines do not change the verdict; they are kept in the report's details with the script's output.

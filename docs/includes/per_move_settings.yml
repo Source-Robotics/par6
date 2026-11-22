@@ -18,7 +18,8 @@ speed:
     Scales every joint's speed limit for this move. A value of 0 or less, above 100 or not a number is refused when the
     move is sent (`BAD_OPTIONS`). Moves
     along a Cartesian path (straight lines, arcs, circles and splines) run at no more than 20 % of the speed limit,
-    whatever this says.
+    whatever this says. In a chain of blended moves each move keeps its own speed on its part of the path, and a
+    rounded corner takes the slower of its two moves.
 
 accel:
   values: A percent of each joint's acceleration limit, above 0 and at most 100.
@@ -26,7 +27,8 @@ accel:
   about: >-
     Scales every joint's acceleration limit for this move. A value of 0 or less, above 100 or not a number is refused
     when the move is sent (`BAD_OPTIONS`). A lower value gives gentler starts and stops and a longer move. It scales the
-    jerk limit with it.
+    jerk limit with it. A chain of `"zone"` or `"tolerance"` blended moves uses the smallest `accel` of its moves;
+    `"ruckig_corner"` gives each move its own.
 
 duration:
   values: Seconds.
@@ -34,7 +36,9 @@ duration:
   about: >-
     The move takes exactly this long, overriding `speed`. A duration of 0 or less fails with `INVALID_DURATION`; one
     shorter than the limits allow fails with `DURATION_INFEASIBLE`. A pause (`delay()`) takes it in place of its
-    `seconds`.
+    `seconds`. In a chain of blended moves it becomes the speed at which that move alone would take this long, so the
+    time is approximate there, usually shorter: the rounded corners and the chain's acceleration come from the faster
+    moves around it.
 
 profile:
   values: One of the profiles below.
@@ -71,7 +75,9 @@ blend:
   about: >-
     How much of a corner is rounded or kept at speed. With `"exact_velocity"` it is the percent of the corner speed
     kept, 0 to 100 (0 stops at every waypoint). With `"zone"` it is the radius of the rounded corner, and with
-    `"tolerance"` the largest distance from the path, both in millimetres.
+    `"tolerance"` the largest distance from the path, both in millimetres. A rounded corner belongs to the move before
+    it. A move with blend 0 right after a chain of `"zone"`, `"tolerance"` or `"ruckig_corner"` moves (the same kind
+    of move and profile) ends that chain: the corner before it is still rounded, and the arm stops at its target.
 
 blend_mode:
   values: One of the modes below.
@@ -90,7 +96,7 @@ blend_mode:
 blend_continuity:
   values: One of the two curves below.
   default: '"c1"'
-  about: The shape of a rounded corner.
+  about: The shape of a rounded corner. Each corner uses the setting of the move before it.
   choices:
     c1: The corner's direction changes smoothly, but its curvature jumps where it meets the straight path.
     c2: The curvature also starts and ends at zero, so there is no jolt where the corner meets the path; the arm goes slower through the corner.

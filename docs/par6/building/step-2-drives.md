@@ -128,7 +128,7 @@ A correctly wired robot shows, after the two steps of stage 0 when they run firs
 - PASS `Drive temperatures: <lowest>-<highest> C`
 - PASS `Drive fault flags: no drive reports a fault`
 
-For comparison, the PAR6 reference arm measured (2026-10-18): 23.0-23.8 V on its 24 V supply, a spread of about 0.7 V, firmware 103 on every drive, 36-42 °C.
+For comparison, the PAR6 reference arm measured (2026-10-18): 23.0-23.8 V on its 24 V supply, a spread of about 0.7 V, firmware 103 on every drive, 36-42 °C. (Its drives run firmware 110 since 2026-11-16; runtime 3.0 supports 110 or newer.)
 
 ## Troubleshooting
 

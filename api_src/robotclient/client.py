@@ -28,16 +28,17 @@ spin about its own axis).
 """
 from __future__ import annotations
 import math
+import time
 from typing import Any, Callable, Sequence
 
 from .connection import Connection
 from .commands import generate_id
 from .constants import (
-    DEFAULT_PORT, IMMEDIATE_TIMEOUT, FORCE_TAKE_TIMEOUT, ACK_TIMEOUT, DEFAULT_MOVE_TIMEOUT,
+    DEFAULT_PORT, IMMEDIATE_TIMEOUT, FORCE_TAKE_TIMEOUT, ACK_TIMEOUT,
     WAIT_STATE_TIMEOUT, WAIT_HOMED_TIMEOUT,
 )
-from .exceptions import (RobotError, RobotTimeout, MotionFailed, GripFailed, HomingFailed, VersionMismatch,
-                         RobotConnectionError)
+from .exceptions import (RobotError, RobotTimeout, MotionFailed, GripFailed, HomingFailed, HomingQuestion,
+                         VersionMismatch, RobotConnectionError)
 from .version import check_protocols, wire_names_for
 
 # Pose angles (2026-10-21): radians unless a call says angle_unit="deg".
@@ -82,8 +83,8 @@ class GripperResult:
     their target with nothing there; "complete" alone cannot.
 
     Attributes:
-        code: Why the jaws stopped. `1`: something stopped them while opening.
-            `2`: something stopped them while closing. `3`: they reached the
+        code: Why the jaws stopped. `1`: something stopped them while closing.
+            `2`: something stopped them while opening. `3`: they reached the
             target with nothing in the way, also when they came within 5 of it
             while the gripper still reported motion. A settled command never
             reports `0`, the gripper's "still moving".
@@ -102,8 +103,8 @@ class GripperResult:
 
     _NAMES = {
         0: "still moving",
-        1: "object detected while opening",
-        2: "object detected while closing",
+        1: "object detected while closing",
+        2: "object detected while opening",
         3: "reached target, no object",
     }
 
@@ -146,8 +147,8 @@ class GripperResult:
     def name(self) -> str:
         """Short text for the code, such as "reached target, no object".
 
-        Code 0 reads "still moving", 1 "object detected while opening", 2 "object
-        detected while closing" and 3 "reached target, no object". Any other code
+        Code 0 reads "still moving", 1 "object detected while closing", 2 "object
+        detected while opening" and 3 "reached target, no object". Any other code
         reads "unknown(N)", with the code for N.
 
         Examples:
@@ -464,7 +465,9 @@ class RobotClient:
         Returns:
             The status, a dict. The fields used most: `mode` (the robot mode, such
             as `"IDLE"` or `"EXEC"`), `state` (`"ENABLED"` or `"DISABLED"`),
-            `homed`, `err` (1 while an error is latched), `errors` (the latched
+            `homed`, `rti_alive` (false once the real-time loop has stopped: the
+            other fields are then its last values), `err` (1 while an error is
+            latched), `errors` (the latched
             error keys) and `error_details` (as `errors()` returns them),
             `control_holder`, `exec_paused` and `exec_stopping` (1 while a program
             is paused or brakes for a stop), `queue_depth` (queued moves not started
@@ -512,7 +515,7 @@ class RobotClient:
         if self._should_wait(wait):
             self.wait(predicate, timeout, what or cmd)
 
-    def _queued(self, cmd, args=None, timeout=DEFAULT_MOVE_TIMEOUT, options=None, gripper=False):
+    def _queued(self, cmd, args=None, timeout=None, options=None, gripper=False):
         cid = generate_id()
         p = self._conn.send_command(cid, cmd, args, options=options)
         Connection.wait_ack(p, ACK_TIMEOUT)          # raises if rejected at validation
@@ -840,21 +843,23 @@ class RobotClient:
 
         From now on the robot applies the commands your PC streams, and its
         watchdog runs at once: the first command must arrive within the command
-        timeout (40 ms in RTI mode, three of your intervals in SOFT_RTI), and so
+        timeout (in RTI mode `config/system.xml` `<command_timeout_s>`, 40 ms as
+        shipped; three of your intervals in SOFT_RTI), and so
         must every next one. Otherwise the arm brakes to rest within its limits,
         then the robot latches `RTI_LINK_LOST`, which disables it. The first
         command is checked against the arm (`rti_set_start_pose_check()`): one too
         far from it ends the stream the same way, with `RTI_START_POSE`. A stream
         the arm cannot follow ends the same way, with `RTI_POSITION_LIMIT`,
-        `RTI_VELOCITY_LIMIT`, `RTI_ACCELERATION_LIMIT`, `RTI_JERK_LIMIT` or
-        `RTI_NO_SEND_TIME` (see `RTIClient`).
+        `RTI_VELOCITY_LIMIT`, `RTI_ACCELERATION_LIMIT`, `RTI_JERK_LIMIT`,
+        `RTI_NO_SEND_TIME` or `RTI_BAD_VALUE` (see `RTIClient`).
 
-        The robot answers at once and never reports whether the claim took. It
-        ignores a claim while an error is latched, while the session is not paired
-        and idle (already claimed, or still stopping after a release), or when the
-        rate limiter is on and its planner is missing. The state packet's
-        `rti_state` shows it: 2 means control is active. While a claim is active,
-        control of the robot (`take_control()`) does not expire.
+        RTI answers within one tick. It refuses a claim (`RTI_REFUSED`, raised as
+        `CommandRejected`) while an error is latched, while the session is not
+        paired and idle (already claimed, or still stopping after a release), or
+        when the rate limiter is on and its planner is missing. Once the claim
+        takes, the state packet's `rti_state` shows 2: control is active. While
+        a claim is active, control of the robot (`take_control()`) does not
+        expire.
 
         Raises:
             CommandRejected: The robot refused it: it is not in a real-time mode (for
@@ -905,12 +910,12 @@ class RobotClient:
         is latched. After 0.5 s of holding, the session is paired and idle again:
         the robot stays in its real-time mode, keeps sending state and holds the
         arm still, and a new `rti_claim()` starts another stream. A claim sent
-        while it brakes or during the 0.5 s is ignored.
+        while it brakes or during the 0.5 s is refused (`RTI_REFUSED`).
 
         It works in both real-time modes, also when the stream itself is down.
         Send it within the command timeout after your last command, or the robot
-        latches `RTI_LINK_LOST` first. Without an active claim the robot ignores
-        it.
+        latches `RTI_LINK_LOST` first. Without an active claim the robot refuses
+        it (`RTI_REFUSED`).
 
         Raises:
             CommandRejected: Another client holds control. Or RTI refused it or did not
@@ -1354,7 +1359,7 @@ class RobotClient:
                 test.
             amplitude_deg: How far to move, in degrees, up to 15; the sign gives
                 the direction.
-            speed_dps: The peak speed, in degrees per second, up to 10.
+            speed_dps: The peak speed, in degrees per second, 0.5 to 10.
             current_ma: The drive's current limit during the test, in milliamperes,
                 up to the joint's own current limit. PAR6's first-run check uses
                 400 to 1500 mA, 1.5 times the joint's largest gravity torque.
@@ -1375,7 +1380,7 @@ class RobotClient:
         Errors:
             BAD_ARGS: `joint` is not 0 to the number of joints; or, for a test,
                 `amplitude_deg` is 0, above 15 degrees or not finite, `speed_dps` is
-                not above 0 and up to 10 deg/s, or `current_ma` is not above 0 and
+                not 0.5 to 10 deg/s, or `current_ma` is not above 0 and
                 up to the joint's current limit in force (`set_pid_gains()` may
                 have changed it).
             JOINT_TEST_REFUSED: The test cannot start: the robot software started less
@@ -1889,8 +1894,8 @@ class RobotClient:
         it.
 
         Args:
-            source: `"stream"` or `"off"`, in any case. The robot ignores any other
-                value and keeps the current one.
+            source: `"stream"` or `"off"`, in any case. The robot refuses any other
+                value (`RTI_REFUSED`) and keeps the current one.
 
         Defaults:
             `"stream"`, set at every `rti_connect()`.
@@ -1984,8 +1989,10 @@ class RobotClient:
         velocity or a torque command unchanged. It takes effect at once, also
         mid-stream.
 
-        In RTI mode it can only shorten the 40 ms: a stale velocity or torque must
-        not drive on for longer. In SOFT_RTI, which takes position targets only, it
+        In RTI mode it can only shorten `config/system.xml`
+        `<rti_defaults><command_timeout_s>` (0.04 s as shipped, never more): a stale
+        velocity or torque must not drive on for longer. In SOFT_RTI, which takes
+        position targets only, it
         can be widened up to the operator's ceiling, the robot XML
         `<safety><max_soft_rti_timeout>` (0.25 s on PAR6), or up to three of your
         intervals when that is longer, never above 1 s. Below 8 ms (two ticks)
@@ -1996,10 +2003,11 @@ class RobotClient:
                 above 0 and limited as described.
 
         Defaults:
-            Set at every `rti_connect()`: 0.04 s in RTI mode; in SOFT_RTI three of
-            your intervals (3 / `rate_hz`), at least 8 ms and at most 1 s. Before
-            the first one it is `config/system.xml`
-            `<rti_defaults><command_timeout_s>`, 0.04 s, read at start.
+            Set at every `rti_connect()`: in RTI mode `config/system.xml`
+            `<rti_defaults><command_timeout_s>`, read at start (0.04 s as shipped; a
+            larger value is logged and 0.04 s used); in SOFT_RTI three of your
+            intervals (3 / `rate_hz`), at least 8 ms and at most 1 s. Before the
+            first one it is that `system.xml` value.
 
         Raises:
             CommandRejected: The robot refused it: `seconds` is not a number above 0, or
@@ -2028,10 +2036,10 @@ class RobotClient:
         """
         self._immediate("rti_set_command_timeout", [float(seconds)])
 
-    def rti_set_vel_scale(self, fraction: float) -> None:
+    def rti_set_vel_scale(self, percent: float) -> None:
         """Scale the real-time joint speed limits down.
 
-        Every joint's real-time velocity limit becomes `fraction` of its value in
+        Every joint's real-time velocity limit becomes `percent` % of its value in
         the robot XML (`<rti_limits><velocity>`). It can only lower the limits, and
         each call scales from the XML values, so calls do not add up. It takes
         effect at once. It limits the servo generators, velocity commands while the
@@ -2040,31 +2048,31 @@ class RobotClient:
 
         In SOFT_RTI it smooths a slow stream: a generator capped near your travel
         speed glides between your targets instead of sprinting to each and
-        waiting. Set it to about your travel speed divided by the joint's limit. It
+        waiting. Set it to about your travel speed as a percent of the joint's limit. It
         acts like a cliff: above your travel speed it changes nothing, and at it
         the arm has no speed in reserve to catch up after a delay.
 
         Args:
-            fraction: The share of the robot XML limit, above 0 and at most 1: a
-                fraction, not a percent. Below 0.01 counts as 0.01; zero, a
-                negative, a non-finite value or one above 1 is refused.
+            percent: The share of the robot XML limit in percent, above 0 and at
+                most 100: `10` is 10 %. Below 1 counts as 1; zero, a negative, a
+                non-finite value or one above 100 is refused.
 
         Defaults:
-            1 (the robot XML limits), set each time the robot software starts. It
+            100 (the robot XML limits), set each time the robot software starts. It
             lasts until changed or the robot software restarts; `rti_connect()`
             does not reset it.
 
         Raises:
-            CommandRejected: The robot refused it: `fraction` is not above 0 and at most
-                1, or another client holds control. Or RTI refused it or did not answer
-                within 1 s (`Errors:`).
+            CommandRejected: The robot refused it: `percent` is not above 0 and at
+                most 100, or another client holds control. Or RTI refused it or did
+                not answer within 1 s (`Errors:`).
             RobotTimeout: The robot did not answer within 5 s.
             RobotConnectionError: The client is not connected.
-            ValueError: `fraction` is not a number. Nothing is sent.
-            TypeError: `fraction` is not a number. Nothing is sent.
+            ValueError: `percent` is not a number. Nothing is sent.
+            TypeError: `percent` is not a number. Nothing is sent.
 
         Errors:
-            BAD_ARGS: `fraction` is not a number above 0 and at most 1, or the
+            BAD_ARGS: `percent` is not a number above 0 and at most 100, or the
                 message did not carry exactly one value.
             RTI_REFUSED: RTI could not use the value. The message says why; the setting
                 in force stays.
@@ -2072,7 +2080,7 @@ class RobotClient:
                 responding. The command may still have taken effect.
 
         Note:
-            It lasts across sessions: set it back to 1 when your program is done,
+            It lasts across sessions: set it back to 100 when your program is done,
             or the next session, from any PC, runs slower.
 
         See also:
@@ -2080,11 +2088,11 @@ class RobotClient:
 
         Examples:
             >>> robot.rti_connect(rate_hz=20, wait=True)
-            >>> robot.rti_set_vel_scale(0.1)
-            >>> robot.rti_set_vel_scale(1)
+            >>> robot.rti_set_vel_scale(10)
+            >>> robot.rti_set_vel_scale(100)
             >>> robot.rti_disconnect(wait=True)
         """
-        self._immediate("rti_set_vel_scale", [float(fraction)])
+        self._immediate("rti_set_vel_scale", [float(percent)])
 
     def rti_set_min_duration(self, multiplier: float) -> None:
         """Make each planned move last at least a multiple of your interval.
@@ -2147,8 +2155,9 @@ class RobotClient:
         take control from another client.
 
         Control is released by `release_control()`, when the client disconnects,
-        or after 30 s without a command that takes control, with nothing queued
-        and no real-time stream running. When control leaves a client this way
+        or after 30 s without a command that takes control, with none of its
+        moves queued or still running and no real-time stream running. When
+        control leaves a client this way
         or by a takeover, a collision-detection change it made returns to the
         start value (`set_collision_detection()`).
 
@@ -2243,18 +2252,23 @@ class RobotClient:
     def release_control(self) -> Any:
         """Give up control of the robot.
 
-        Another client can then take control. It is never refused: a client that
-        does not hold control gets `released` false. Moves already queued keep
-        running. A collision-detection change this client made returns to its
-        start value.
+        Another client can then take control. A client that does not hold
+        control gets `released` false. It is refused while this client holds
+        control and its own moves are still queued or running: wait for them
+        (`wait_idle()`) or stop them (`stop()`) first. A collision-detection
+        change this client made returns to its start value.
 
         Returns:
             `{"released": bool, "holder": label or None}`: whether this client held
             control and gave it up, and who holds control now ("ip:port").
 
         Raises:
+            CommandRejected: The robot refused it; its error code says why.
             RobotTimeout: The robot did not answer within 5 s.
             RobotConnectionError: The client is not connected.
+
+        Errors:
+            REJECTED: This client's moves are still queued or running.
 
         See also:
             `take_control()`, `control_holder()`
@@ -2428,8 +2442,8 @@ class RobotClient:
 
         There is no off: the state stream is how `RTIClient` notices that the
         robot left real-time control. In RTI mode, where you close the loop every
-        tick, the robot ignores this call; send it after a SOFT_RTI
-        `rti_connect()`.
+        tick, the robot refuses this call (`RTI_REFUSED`); send it after a
+        SOFT_RTI `rti_connect()`.
 
         Args:
             hz: Packets per second, from 10 to 250 (clamped); 0 sends every tick
@@ -2534,16 +2548,18 @@ class RobotClient:
         a look-ahead that is not finite is refused, and nothing changes.
 
         Args:
-            name: `"passthrough"`: RTI mode only; replays your stamped targets
-                exactly, one tick behind, by their send times, and checks every
-                sample against the limits. `"ruckig_advancing"`: plans toward where
-                your target is moving and passes through it at its speed; the
-                closest tracking of a sparse stream. `"ruckig"`: plans a
-                jerk-limited move to each target and stops on it; exact and never
-                overshoots, but on a sparse stream it sprints and waits.
-                `"tracker"`: a servo law that never plans to stop; smooth on any
-                stream, but a large step can overshoot. Any case. The robot ignores
-                another name, and `"passthrough"` in SOFT_RTI.
+            name: `"passthrough"`: RTI mode only, and the only one there; replays
+                your stamped targets exactly, one tick behind, by their send times,
+                and checks every sample against the limits. SOFT_RTI only:
+                `"ruckig_advancing"`: plans toward where your target is moving and
+                passes through it at its speed; the closest tracking of a sparse
+                stream. `"ruckig"`: plans a jerk-limited move to each target and
+                stops on it; exact and never overshoots, but on a sparse stream it
+                sprints and waits. `"tracker"`: a servo law that never plans to
+                stop; smooth on any stream, but a large step can overshoot. Any
+                case. The robot refuses another name, `"passthrough"` after an
+                `rti_connect()` into SOFT_RTI, and every other name after one into
+                RTI mode.
             gain: The tracker's bandwidth in rad/s, from 1 to 150 (clamped); above
                 about 20 a large step overshoots. `None` keeps the current value.
                 Only the tracker uses it.
@@ -2576,15 +2592,18 @@ class RobotClient:
             BAD_ARGS: `name` is empty or holds a colon, a number is not finite, or
                 the message did not carry exactly four values.
             RTI_REFUSED: `"passthrough"` in SOFT_RTI (it needs a send time with every
-                target), or RTI could not use a value. The message says why.
+                target), any other generator in RTI mode (only the pass-through
+                checks the stream there), or RTI could not use a value. The message
+                says why.
             RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
                 responding. The command may still have taken effect.
 
         Note:
             In RTI mode only `"passthrough"` checks the stream itself (the speed,
-            acceleration, jerk and soft-limit errors); the others absorb a jump
-            within the limits instead. Every one still needs each position
-            target's send time in RTI mode.
+            acceleration, jerk and soft-limit errors), so it is the only generator
+            there; the others, which absorb a jump within the limits instead, are
+            for SOFT_RTI. Every position target in RTI mode needs its send time,
+            and the send times must advance from packet to packet.
 
         See also:
             `rti_set_min_duration()`, `rti_set_pace()`, `rti_set_vel_scale()`
@@ -2642,8 +2661,8 @@ class RobotClient:
             The real-time loop checks the name again, in lower case, against the
             recipes it has loaded. A file added but not reloaded, or a recipe whose
             name inside the file has capitals or differs from its file name, is
-            refused there, in its log only; the call still returns normally. Check
-            the status field `recipe`.
+            refused there: the call raises `CommandRejected` (`RTI_REFUSED`, its
+            message lists the recipes RTI knows).
 
         See also:
             `reload_recipes()`, `rti_set_state_rate()`, `rti_connect()`
@@ -2729,6 +2748,15 @@ class RobotClient:
         with `enter_idle_mode()`, `stop()` or `disable()` abandons it, and the arm
         is then not homed (`HOMING_ABORTED` in the activity log): home it again.
 
+        When a joint homes more than 1 deg from where this arm's joint always
+        homes, homing asks instead of failing: it holds the arm and waits, and
+        `latest_status()["homing_question"]` names the joint, for example
+        `{"J6": 2.42}`. Answer with `accept_homing_reference()`, or end the
+        homing with `stop()` (the arm is then not homed), or in the dashboard. It
+        asks only once the arm is recognised from the joints homed before it.
+        Unanswered for 10 minutes (`config/system.xml`
+        `<homing_question_timeout_s>`), the homing ends as a stop ends it.
+
         Args:
             wait: Wait until homing has ended, up to 3 minutes.
                 `None` follows the client's `sync` setting.
@@ -2738,7 +2766,10 @@ class RobotClient:
                 enabled, or another client holds control. Or RTI refused it or did not
                 answer within 1 s (`Errors:`).
             HomingFailed: With `wait`, homing failed. It names the robot's error
-                keys.
+                keys. Or the homing was stopped before it finished (`stop()`, the
+                dashboard or the control box).
+            HomingQuestion: With `wait`, homing asks about a joint. Its `joints`
+                names each one and how far off it homed, in degrees.
             RobotTimeout: The robot did not answer within 5 s, or, with `wait`,
                 homing had not ended after 3 minutes.
             RobotConnectionError: The client is not connected.
@@ -2754,7 +2785,8 @@ class RobotClient:
             it clear.
 
         See also:
-            `enable()`, `clear_errors()`, `enter_exec_mode()`
+            `enable()`, `clear_errors()`, `enter_exec_mode()`,
+            `accept_homing_reference()`
 
         Examples:
             >>> robot.enable(wait=True)
@@ -2770,14 +2802,92 @@ class RobotClient:
                 pass   # never entered HOMING (already homed / instant) — check below
             self._wait_homed(WAIT_HOMED_TIMEOUT, "home")
 
+    def accept_homing_reference(self, wait: bool | None = None) -> None:
+        """Accept where a joint just homed as its new reference.
+
+        Homing asks when a joint homes more than 1 deg from where this arm's
+        joint always homes: it holds the arm until it is answered, and
+        `latest_status()["homing_question"]` names the joint. Accept after a
+        deliberate change, such as the gripper re-fitted or a belt or a drive
+        replaced: the robot stores the new spot for that joint and homing goes
+        on. Otherwise end the homing with `stop()`: the arm is then not homed;
+        bring it to its park pose and home it again. Unanswered for 10 minutes
+        (`config/system.xml` `<homing_question_timeout_s>`), the homing ends the
+        same way.
+
+        Args:
+            wait: Wait until homing has ended, up to 3 minutes.
+                `None` follows the client's `sync` setting.
+
+        Raises:
+            CommandRejected: The robot refused it: it is not homing or not
+                enabled, or another client holds control. Or RTI refused it or did not
+                answer within 1 s (`Errors:`).
+            HomingFailed: With `wait`, homing failed later on, or was stopped.
+            HomingQuestion: With `wait`, homing asks about another joint.
+            RobotTimeout: The robot did not answer within 5 s, or, with `wait`,
+                homing had not ended after 3 minutes.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            RTI_REFUSED: No homing question is waiting. The message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        Warning:
+            A joint that stopped short of its endstop, a false stall, gets a wrong
+            reference when accepted: its angles are then off by that much. If
+            nothing was changed on purpose, stop the homing instead.
+
+        See also:
+            `home()`, `stop()`, `latest_status()`
+
+        Examples:
+            >>> try:
+            ...     robot.home(wait=True)
+            ... except HomingQuestion as question:
+            ...     print(question.joints)
+            ...     robot.accept_homing_reference(wait=True)
+        """
+        self._immediate("accept_homing_reference")
+        if self._should_wait(wait):
+            self._wait_answered("accept_homing_reference")
+
+    def _wait_answered(self, what):
+        """After accepting homing's question: until the robot no longer reports it (the answer is taken within a
+        tick; the status that still shows it must not end the wait), then as home(wait=True)."""
+        try:
+            self.wait(lambda s: not s.get("homing_question"), 3.0, what)
+        except RobotTimeout:
+            pass   # still asked: _wait_homed raises HomingQuestion with it
+        self._wait_homed(WAIT_HOMED_TIMEOUT, what)
+
     def _wait_homed(self, timeout, what):
         """Until homed and out of HOMING — or out of HOMING with an error (a failed homing latches one, 2026-10-14):
-        then HomingFailed at once, naming the robot's error keys."""
-        self.wait(lambda s: s.get("mode") != "HOMING" and (s.get("homed") is True or s.get("err") == 1),
-                  timeout, what)
+        then HomingFailed at once, naming the robot's error keys — or homing asks about a joint (2026-11-16): then
+        HomingQuestion at once, with the joints asked about. Review P6 (2026-11-20): a homing STOPPED (stop(), the
+        dashboard, the control box) ends in IDLE, not homed and with no error — the wait ran into its 3 minutes; once
+        the robot was seen homing, leaving HOMING not homed ends it too: HomingFailed saying so."""
+        seen = [False]
+
+        def ended(s):
+            if s.get("homing_question"):
+                return True
+            if s.get("mode") == "HOMING":
+                seen[0] = True
+                return False
+            return s.get("homed") is True or s.get("err") == 1 or seen[0]
+
+        self.wait(ended, timeout, what)
         st = self.latest_status()
+        if st.get("homing_question"):
+            raise HomingQuestion(st["homing_question"])
         if st.get("homed") is not True and st.get("err") == 1:
             raise HomingFailed(st.get("errors") or [])
+        if st.get("homed") is not True and seen[0]:
+            raise HomingFailed([], why="the homing was stopped before it finished (stop(), the dashboard or the "
+                                       "control box); the arm is not homed — bring it to its park pose and home it "
+                                       "again")
 
     def pause(self, wait: bool | None = None) -> None:
         """Pause the running program: brake along its path and hold.
@@ -2922,7 +3032,10 @@ class RobotClient:
         - `"ruckig_corner"`: the size of the corner cut, in millimetres.
 
         `"zone"` and `"tolerance"` need the `"toppra"` profile, `"ruckig_corner"`
-        the `"ruckig"` profile; see Per-move settings. The setting is the robot's:
+        the `"ruckig"` profile on a `move_joints()`: a `move_joints()` or
+        `move_linear()` (or its relative forms) that asks for one of them with
+        another profile and a blend above 0 is refused with `BAD_OPTIONS`;
+        see Per-move settings. The setting is the robot's:
         it applies to the moves every client sends after it, and moves already sent
         keep their value. It lasts until it is changed or the robot software
         restarts.
@@ -3181,7 +3294,7 @@ class RobotClient:
         Examples:
             >>> import time
             >>> robot.enter_jog_mode(wait=True)
-            >>> robot.jog(5, 1, 0.05)
+            >>> robot.jog(6, 1, 5)
             >>> time.sleep(0.5)
             >>> robot.jog_stop()
         """
@@ -3199,8 +3312,8 @@ class RobotClient:
 
         From JOG mode or a real-time stream the robot switches at once, without
         braking. Homing in progress is abandoned, and the arm is then not homed.
-        It also ends motors off and
-        firmware flashing, like their own `release_safety_stop()` and
+        It is refused with motors off (`safety_stop()`) and during firmware
+        flashing: end those with `release_safety_stop()` and
         `exit_flashing_mode()`. In the error state it has no effect: the robot
         returns to it while an error is latched; call `clear_errors()`.
 
@@ -3213,8 +3326,9 @@ class RobotClient:
                 `None` follows the client's `sync` setting.
 
         Raises:
-            CommandRejected: Another client holds control. Or RTI refused it or did not
-                answer within 1 s (`Errors:`).
+            CommandRejected: The robot is in motors off or flashing (the message
+                names the command that ends it), or another client holds control.
+                Or RTI refused it or did not answer within 1 s (`Errors:`).
             RobotTimeout: The robot did not answer within 5 s, or, with `wait`, did
                 not report IDLE mode within 10 s.
             RobotConnectionError: The client is not connected.
@@ -3331,8 +3445,9 @@ class RobotClient:
         The robot stops sending on the CAN bus, so a separate flasher program can
         use it; everything else keeps running: the E-stop, the I/O, the status.
         About 0.1 s after the robot falls silent, each drive's watchdog lets go of
-        its motor: the joints brake and sink slowly, the gripper coasts. So the
-        arm must be parked or supported, which nothing on the robot can check:
+        its motor: the joints brake and sink slowly, the gripper brakes or coasts
+        as its drive is set (the dashboard's "When idle"). So the arm must be
+        parked or supported, which nothing on the robot can check:
         the call needs your claim, and the robot records which one you made.
 
         It works while disabled, not homed or with an error latched: that is how a
@@ -3358,6 +3473,8 @@ class RobotClient:
                 sent.
 
         Errors:
+            BAD_ARGS: The message's claim is not true or false (1 / 0); this
+                client always sends one.
             MODE_REJECTED: RTI refused FLASHING: nobody claimed the arm can go limp
                 safely, or the mode it is in does not allow it. The message says why.
             RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
@@ -3447,9 +3564,9 @@ class RobotClient:
         wait for the motion.
 
         Args:
-            joint: The joint to move, counted from 0: `0` is J1 and `5` is J6 on a
-                six-joint arm, a whole number. A joint that does not exist is
-                refused.
+            joint: The joint to move, `1` for J1 up to `6` for J6 on a
+                six-joint arm, a whole number. `0` and a joint that does not
+                exist are refused.
             direction: `1` for the joint's positive direction, `-1` for its negative
                 one; a larger whole number counts by its sign. `0` stops the jog as
                 `jog_stop()` does.
@@ -3471,11 +3588,14 @@ class RobotClient:
                 Nothing is sent.
 
         Errors:
-            BAD_ARGS: The joint does not exist, the direction is not a whole
-                number, the speed is not a number from 0 to 100, or the command did
-                not carry exactly these three values.
+            BAD_ARGS: The joint does not exist (`0` included: joints count from
+                1), the direction is not a whole number, the speed is not a number
+                from 0 to 100, or the command did not carry exactly these three
+                values.
             RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
                 responding. The command may still have taken effect.
+            RTI_REFUSED: RTI refused it: the robot left JOG mode before it arrived,
+                or the message was malformed. The message says why.
 
         Warning:
             A jog has no time limit. The joint keeps moving until `jog_stop()`, a
@@ -3496,7 +3616,7 @@ class RobotClient:
         Examples:
             >>> import time
             >>> robot.enter_jog_mode(wait=True)
-            >>> robot.jog(0, 1, 5)
+            >>> robot.jog(1, 1, 5)
             >>> time.sleep(0.5)
             >>> robot.jog_stop()
         """
@@ -3531,11 +3651,48 @@ class RobotClient:
 
         Examples:
             >>> import time
-            >>> robot.jog(0, 1, 0.05)
+            >>> robot.jog(1, 1, 5)
             >>> time.sleep(0.5)
             >>> robot.jog_stop()
         """
         return self._immediate("jog_stop")
+
+    def jog_alive(self) -> Any:
+        """Keep the jog going while a button is held: a dead-man.
+
+        The robot stops this client's jog 0.6 s after its last `jog_alive()`.
+        Send it every 0.2 s while the jog button or joystick is held, from the
+        place that knows it is held (the dashboard sends it from the browser),
+        so a lost button release or a lost connection stops the joint. From the
+        first `jog_alive()` on, a jog of this client is watched until
+        `jog_stop()`; a program that never sends it jogs until `jog_stop()` or
+        its disconnect, as before. It never moves anything by itself and is
+        accepted from every client, in every mode.
+
+        Returns:
+            `None`: the robot sends no value back.
+
+        Raises:
+            CommandRejected: The robot refused it (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: It was sent with arguments.
+
+        See also:
+            `jog()`, `jog_stop()`
+
+        Examples:
+            >>> import time
+            >>> robot.jog_alive()
+            >>> robot.jog(1, 1, 5)
+            >>> for _ in range(5):
+            ...     time.sleep(0.2)
+            ...     robot.jog_alive()
+            >>> robot.jog_stop()
+        """
+        return self._immediate("jog_alive")
 
     def set_jog_accel(self, accel_time: float) -> Any:
         """Set the jog's ramp time, from rest to a joint's full speed.
@@ -3576,6 +3733,7 @@ class RobotClient:
             BAD_ARGS: `accel_time` is not a finite number above 0.
             RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
                 responding. The command may still have taken effect.
+            RTI_REFUSED: RTI could not read the value. The message says why.
 
         See also:
             `set_jog_profile()`, `set_jog_jerk_factor()`, `jog()`
@@ -3673,6 +3831,7 @@ class RobotClient:
             BAD_ARGS: `factor` is not a finite number above 0.
             RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
                 responding. The command may still have taken effect.
+            RTI_REFUSED: RTI could not read the value. The message says why.
 
         See also:
             `set_jog_profile()`, `set_jog_accel()`, `jog()`
@@ -3733,13 +3892,12 @@ class RobotClient:
 
         The robot stores the values given and at once sends that drive its whole
         configuration again: its watchdog, its current, velocity and voltage
-        limits and every gain. Values not named keep theirs. Joints count from 0
-        here, unlike in `free_joint()` and `joint_test()`. The values last until
-        the robot software restarts; nothing is saved to the robot's
+        limits and every gain. Values not named keep theirs. The values last
+        until the robot software restarts; nothing is saved to the robot's
         configuration.
 
         Args:
-            joint: The drive: 0 for J1 up to the number of joints minus 1 (5 for
+            joint: The joint's drive: 1 for J1 up to the number of joints (6 for
                 J6 on PAR6). The gripper's drive cannot be set this way.
             **gains: The values to set, in the drive's own units as in the robot's
                 configuration: `KPP` (the position loop's proportional gain), `KPV`
@@ -3779,6 +3937,8 @@ class RobotClient:
             REJECTED: The robot is homing, or the Hall sensor check, a freed joint
                 or a joint test runs: each relies on the joint's current limit,
                 which this command sets.
+            RTI_REFUSED: The robot is in FLASHING mode: nothing is sent to a drive
+                while one is flashed.
             RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
                 responding. The command may still have taken effect.
 
@@ -3791,7 +3951,7 @@ class RobotClient:
             `joint_test()`, `set_jog_control_mode()`
 
         Examples:
-            >>> robot.set_pid_gains(0, KPP=88, KPV=0.078)
+            >>> robot.set_pid_gains(1, KPP=88, KPV=0.078)
         """
         payload = {"joint": _whole(joint, "joint")}
         payload.update({k: float(v) for k, v in gains.items()})
@@ -3829,6 +3989,8 @@ class RobotClient:
 
         Errors:
             NO_GRIPPER: The robot has no CAN gripper.
+            RTI_REFUSED: The gripper is being changed (`begin_gripper_change()`):
+                end the change first.
             RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
                 responding. The command may still have taken effect.
 
@@ -3985,7 +4147,7 @@ class RobotClient:
     # Motion (queued)
     # ------------------------------------------------------------------ #
 
-    def move_joints(self, *angles_deg: float, timeout: float = DEFAULT_MOVE_TIMEOUT, **options: Any) -> str:
+    def move_joints(self, *angles_deg: float, timeout: float | None = None, **options: Any) -> str:
         """Move every joint to a target angle, in joint space.
 
         All joints start and arrive together, so the tool's path is not a straight
@@ -3998,7 +4160,8 @@ class RobotClient:
             *angles_deg: The target angle of each joint, J1 first, in degrees. Each
                 must lie within its joint's limits, or the move is refused before
                 anything moves. A single list or tuple of the angles works too.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
                 100: 1 means 1 %), `duration` (seconds), `profile`, `ramp_fraction`,
@@ -4027,26 +4190,28 @@ class RobotClient:
                 to check them is missing.
             SELF_COLLISION: The path would bring two parts of the arm too close.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
 
         See also:
             `move_pose()`, `set_joint_speed()`
 
         Examples:
             >>> robot.move_joints(90, -105, 165, 0, -30, 180)
-            >>> robot.move_joints([90, -105, 165, 0, -30, 180], speed=0.2)
+            >>> robot.move_joints([90, -105, 165, 0, -30, 180], speed=20)
             >>> robot.wait_idle()
         """
         if len(angles_deg) == 1 and isinstance(angles_deg[0], (list, tuple)):
             angles_deg = tuple(angles_deg[0])
         return self._queued("move_joints", [float(a) for a in angles_deg], timeout, options)
 
-    def move_pose(self, x: float, y: float, z: float, rx: float, ry: float, rz: float, timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_pose(self, x: float, y: float, z: float, rx: float, ry: float, rz: float, timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool to a pose, with the joints moving in joint space.
 
         The robot works out the joint angles for the pose, starting from where the
@@ -4062,7 +4227,8 @@ class RobotClient:
                 `angle_unit="deg"`. The orientation is R = Rx(rx) Ry(ry) Rz(rz).
             ry: Turn about the tool's new Y axis, in the same unit.
             rz: Turn about the tool's own Z axis, in the same unit.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4092,17 +4258,26 @@ class RobotClient:
             IK_POSE_ERROR: The joint solution misses the target pose by more than
                 0.2 mm or 0.5 degrees.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
                 to check them is missing.
             SELF_COLLISION: The path would bring two parts of the arm too close.
+
+        Note:
+            The joint solution is searched from where the arm is (a local search),
+            so the move does not jump to another arm configuration on purpose.
+            When that search misses, the error message says whether another
+            configuration reaches the pose and names its joints (what
+            `is_reachable()` answers): move there with `move_joints()` first.
 
         See also:
             `move_joints()`, `move_linear()`, `is_reachable()`
@@ -4114,7 +4289,7 @@ class RobotClient:
         """
         return self._queued("move_pose", _pose_in((x, y, z, rx, ry, rz), angle_unit), timeout, options)
 
-    def move_linear(self, x: float, y: float, z: float, rx: float, ry: float, rz: float, timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_linear(self, x: float, y: float, z: float, rx: float, ry: float, rz: float, timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool in a straight line to a pose.
 
         The tool centre point travels on a straight line in the base frame while
@@ -4128,7 +4303,8 @@ class RobotClient:
                 `angle_unit="deg"`. The orientation is R = Rx(rx) Ry(ry) Rz(rz).
             ry: Turn about the tool's new Y axis, in the same unit.
             rz: Turn about the tool's own Z axis, in the same unit.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4162,12 +4338,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the straight line,
                 usually near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4188,7 +4366,7 @@ class RobotClient:
         """
         return self._queued("move_linear", _pose_in((x, y, z, rx, ry, rz), angle_unit), timeout, options)
 
-    def move_linear_rel_world(self, dx: float, dy: float, dz: float, drx: float = 0.0, dry: float = 0.0, drz: float = 0.0, timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_linear_rel_world(self, dx: float, dy: float, dz: float, drx: float = 0.0, dry: float = 0.0, drz: float = 0.0, timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool in a straight line by an offset along the base axes.
 
         The offset is measured from where the tool is when the move starts, along
@@ -4203,7 +4381,8 @@ class RobotClient:
                 `angle_unit="deg"`.
             dry: Turn about the base Y axis, in the same unit.
             drz: Turn about the base Z axis, in the same unit.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4237,12 +4416,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the straight line,
                 usually near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4265,7 +4446,7 @@ class RobotClient:
             "move_linear_rel_world",
             _pose_in((dx, dy, dz, drx, dry, drz), angle_unit), timeout, options)
 
-    def move_linear_rel_tool(self, dx: float, dy: float, dz: float, drx: float = 0.0, dry: float = 0.0, drz: float = 0.0, timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_linear_rel_tool(self, dx: float, dy: float, dz: float, drx: float = 0.0, dry: float = 0.0, drz: float = 0.0, timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool in a straight line by an offset along its own axes.
 
         The offset is measured along the tool's axes as they are when the move
@@ -4279,7 +4460,8 @@ class RobotClient:
                 `angle_unit="deg"`.
             dry: Turn about the tool's Y axis, in the same unit.
             drz: Turn about the tool's Z axis, in the same unit.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4313,12 +4495,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the straight line,
                 usually near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4348,7 +4532,7 @@ class RobotClient:
             raise ValueError(f"{label} needs [x, y, z, rx, ry, rz]")
         return _pose_in(values, angle_unit)
 
-    def move_arc(self, via: Sequence[float], end: Sequence[float], timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_arc(self, via: Sequence[float], end: Sequence[float], timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool along a circular arc through a via pose to an end pose.
 
         The arc runs from where the tool is, through the via pose's position, to the
@@ -4359,7 +4543,8 @@ class RobotClient:
             via: A pose `[x, y, z, rx, ry, rz]` the arc passes through: metres,
                 and radians or degrees as `angle_unit` says.
             end: The pose the arc ends at, in the same form.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4398,12 +4583,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4430,7 +4617,7 @@ class RobotClient:
         args.extend(self._curve_pose_values(end, "move_arc end", angle_unit))
         return self._queued("move_arc", args, timeout, options)
 
-    def move_arc_rel_world(self, via: Sequence[float], end: Sequence[float], timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_arc_rel_world(self, via: Sequence[float], end: Sequence[float], timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool along a circular arc given by offsets along the base axes.
 
         Like `move_arc()`, with `via` and `end` given as offsets from where the tool
@@ -4440,7 +4627,8 @@ class RobotClient:
             via: The offset `[dx, dy, dz, drx, dry, drz]` the arc passes through:
                 metres, and radians or degrees as `angle_unit` says.
             end: The offset the arc ends at, in the same form.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4479,12 +4667,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4509,7 +4699,7 @@ class RobotClient:
         args.extend(self._curve_pose_values(end, "move_arc_rel_world end", angle_unit))
         return self._queued("move_arc_rel_world", args, timeout, options)
 
-    def move_arc_rel_tool(self, via: Sequence[float], end: Sequence[float], timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_arc_rel_tool(self, via: Sequence[float], end: Sequence[float], timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool along a circular arc given by offsets along its own axes.
 
         Like `move_arc()`, with `via` and `end` given as offsets along the tool's
@@ -4519,7 +4709,8 @@ class RobotClient:
             via: The offset `[dx, dy, dz, drx, dry, drz]` the arc passes through:
                 metres, and radians or degrees as `angle_unit` says.
             end: The offset the arc ends at, in the same form.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4558,12 +4749,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4588,7 +4781,7 @@ class RobotClient:
         args.extend(self._curve_pose_values(end, "move_arc_rel_tool end", angle_unit))
         return self._queued("move_arc_rel_tool", args, timeout, options)
 
-    def move_circle(self, center: Sequence[float], normal: Sequence[float], turns: float = 1.0, timeout: float = DEFAULT_MOVE_TIMEOUT, **options: Any) -> str:
+    def move_circle(self, center: Sequence[float], normal: Sequence[float], turns: float = 1.0, timeout: float | None = None, **options: Any) -> str:
         """Move the tool around a circle about a centre point.
 
         The circle starts where the tool is and turns around `center` in the plane
@@ -4603,7 +4796,8 @@ class RobotClient:
                 tip of `normal`.
             turns: How many times to go around; a fraction goes part of the way, 0
                 is refused. A negative number goes the other way.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
                 100: 1 means 1 %), `duration` (seconds), `profile`, `ramp_fraction`,
@@ -4641,12 +4835,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4675,7 +4871,7 @@ class RobotClient:
         return self._queued(
             "move_circle", center_values + normal_values + [float(turns)], timeout, options)
 
-    def move_circle_rel_world(self, center: Sequence[float], normal: Sequence[float], turns: float = 1.0, timeout: float = DEFAULT_MOVE_TIMEOUT, **options: Any) -> str:
+    def move_circle_rel_world(self, center: Sequence[float], normal: Sequence[float], turns: float = 1.0, timeout: float | None = None, **options: Any) -> str:
         """Move the tool around a circle given relative to the base axes.
 
         Like `move_circle()`, with `center` given as an offset from where the tool
@@ -4688,7 +4884,8 @@ class RobotClient:
                 axes; any length.
             turns: How many times to go around; a fraction goes part of the way, 0
                 is refused. A negative number goes the other way.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
                 100: 1 means 1 %), `duration` (seconds), `profile`, `ramp_fraction`,
@@ -4726,12 +4923,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4759,7 +4958,7 @@ class RobotClient:
         return self._queued(
             "move_circle_rel_world", center_values + normal_values + [float(turns)], timeout, options)
 
-    def move_circle_rel_tool(self, center: Sequence[float], normal: Sequence[float], turns: float = 1.0, timeout: float = DEFAULT_MOVE_TIMEOUT, **options: Any) -> str:
+    def move_circle_rel_tool(self, center: Sequence[float], normal: Sequence[float], turns: float = 1.0, timeout: float | None = None, **options: Any) -> str:
         """Move the tool around a circle given relative to its own axes.
 
         Like `move_circle()`, with `center` and `normal` given along the tool's axes
@@ -4772,7 +4971,8 @@ class RobotClient:
                 tool's axes; any length.
             turns: How many times to go around; a fraction goes part of the way, 0
                 is refused. A negative number goes the other way.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
                 100: 1 means 1 %), `duration` (seconds), `profile`, `ramp_fraction`,
@@ -4810,12 +5010,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4843,7 +5045,7 @@ class RobotClient:
         return self._queued(
             "move_circle_rel_tool", center_values + normal_values + [float(turns)], timeout, options)
 
-    def move_spline(self, waypoints: Sequence[Sequence[float]], timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_spline(self, waypoints: Sequence[Sequence[float]], timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool along a smooth curve through a list of poses.
 
         The curve starts where the tool is and passes through every pose in order,
@@ -4852,7 +5054,8 @@ class RobotClient:
         Args:
             waypoints: Two or more poses `[x, y, z, rx, ry, rz]`: metres, and
                 radians or degrees as `angle_unit` says.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4891,12 +5094,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -4927,7 +5132,7 @@ class RobotClient:
             raise ValueError("move_spline needs at least two waypoint poses")
         return self._queued("move_spline", [v for pose in poses for v in pose], timeout, options)
 
-    def move_spline_rel_world(self, waypoints: Sequence[Sequence[float]], timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_spline_rel_world(self, waypoints: Sequence[Sequence[float]], timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool along a smooth curve through offsets along the base axes.
 
         Like `move_spline()`, with each waypoint given as an offset from where the
@@ -4937,7 +5142,8 @@ class RobotClient:
         Args:
             waypoints: Two or more offsets `[dx, dy, dz, drx, dry, drz]`: metres,
                 and radians or degrees as `angle_unit` says.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -4976,12 +5182,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -5011,7 +5219,7 @@ class RobotClient:
             raise ValueError("move_spline_rel_world needs at least two waypoint poses")
         return self._queued("move_spline_rel_world", [v for pose in poses for v in pose], timeout, options)
 
-    def move_spline_rel_tool(self, waypoints: Sequence[Sequence[float]], timeout: float = DEFAULT_MOVE_TIMEOUT, *, angle_unit: str = "rad", **options: Any) -> str:
+    def move_spline_rel_tool(self, waypoints: Sequence[Sequence[float]], timeout: float | None = None, *, angle_unit: str = "rad", **options: Any) -> str:
         """Move the tool along a smooth curve through offsets along its own axes.
 
         Like `move_spline()`, with each waypoint given as an offset along the tool's
@@ -5021,7 +5229,8 @@ class RobotClient:
         Args:
             waypoints: Two or more offsets `[dx, dy, dz, drx, dry, drz]`: metres,
                 and radians or degrees as `angle_unit` says.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             angle_unit: `"rad"` or `"deg"`: the unit of every angle in this call.
             **options: Settings for this move only, overriding the defaults:
                 `speed`, `accel` and `jerk` (percent of the limit, above 0 and at most
@@ -5060,12 +5269,14 @@ class RobotClient:
             CARTESIAN_PATH_DEVIATION: The tool would stray from the curve, usually
                 near a singularity.
             DURATION_INFEASIBLE: `duration` is shorter than the limits allow.
-            INVALID_DURATION: `duration` is not more than 0 seconds.
+            INVALID_DURATION: `duration` is not a finite number of seconds above 0.
             TOPPRA_UNAVAILABLE: `profile="toppra"`, but that planner is missing.
             TOPPRA_INFEASIBLE: `profile="toppra"` found no timing within the
                 limits.
             ACCEL_LIMIT_VIOLATION: The planned motion would exceed an
                 acceleration limit.
+            VELOCITY_LIMIT_VIOLATION: The planned motion would exceed a joint's
+                speed limit.
             JOINT_LIMIT: The path would take a joint outside its limits.
             ZONE_LIMIT: The path would enter a safety zone.
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
@@ -5106,15 +5317,17 @@ class RobotClient:
     move_circle_rel_trf = move_circle_rel_tool
     move_spline_rel_trf = move_spline_rel_tool
 
-    def delay(self, seconds: float, timeout: float = DEFAULT_MOVE_TIMEOUT, **options: Any) -> str:
+    def delay(self, seconds: float, timeout: float | None = None, **options: Any) -> str:
         """Wait a given time between two queued moves.
 
         The pause is queued like a move: the arm stops and holds still for
         `seconds` after the moves queued before it, then the next move starts.
 
         Args:
-            seconds: How long to wait, in seconds; more than 0.
-            timeout: Seconds to wait for the move to finish, in sync mode only.
+            seconds: How long to wait, in seconds; more than 0 and at most 600.
+                For a longer pause, call `delay()` again.
+            timeout: Seconds to wait for the move to finish, in sync mode only;
+                `None` (the default) waits as long as the move takes.
             **options: Settings for this pause only, the same as a move's: `speed`,
                 `accel`, `duration` (seconds), `profile`, `jerk`, `ramp_fraction`,
                 `blend`, `blend_mode`, `blend_continuity`, `ik_solver`,
@@ -5136,8 +5349,8 @@ class RobotClient:
             RobotConnectionError: The client is not connected.
 
         Errors:
-            INVALID_DURATION: The time is not more than 0 seconds, or not a
-                finite number.
+            INVALID_DURATION: The time is not more than 0 seconds, not a finite
+                number, or more than 600 seconds (the most one pause holds).
             ZONE_CHECK_UNAVAILABLE: Safety zones are active, but the robot model
                 to check them is missing.
 
@@ -5194,11 +5407,11 @@ class RobotClient:
         """
         return self._queued(cmd, args, timeout, options, gripper=True)
 
-    def open_gripper(self, timeout: float = DEFAULT_MOVE_TIMEOUT, **options: Any) -> str:
+    def open_gripper(self, timeout: float | None = None, **options: Any) -> str:
         """Open the gripper's jaws fully, as a queued command.
 
-        The jaws move to position 1, next to the open end (0) of the gripper's 0
-        to 255 scale, at speed 100 of 255 and with at most 200 mA. The command
+        The jaws move to position 0, the open end of the gripper's 0 to 255
+        scale, at speed 100 of 255 and with at most 200 mA. The command
         waits in the queue like a move, but the robot does not wait for a move to
         finish: it starts the jaws as soon as it has sent the moves queued before
         it. So the jaws can open while the arm still moves, and a move queued
@@ -5210,7 +5423,8 @@ class RobotClient:
         `wait_released_part()` raises `GripFailed` unless the jaws opened clear.
 
         Args:
-            timeout: Seconds to wait for the jaws to settle, in sync mode only.
+            timeout: Seconds to wait for the jaws to settle, in sync mode only;
+                `None` (the default) waits as long as they take.
             **options: Accepted as on a move: `speed`, `accel`, `duration`,
                 `profile`, `jerk`, `ramp_fraction`, `blend`, `blend_mode`,
                 `blend_continuity`, `ik_solver`, `singularity_strategy`, `samples`
@@ -5262,11 +5476,11 @@ class RobotClient:
         """
         return self._queued_gripper("open_gripper", [], timeout, options)
 
-    def close_gripper(self, timeout: float = DEFAULT_MOVE_TIMEOUT, **options: Any) -> str:
+    def close_gripper(self, timeout: float | None = None, **options: Any) -> str:
         """Close the gripper's jaws fully, as a queued command.
 
-        The jaws move to position 254, next to the closed end (255) of the
-        gripper's 0 to 255 scale, at speed 100 of 255 and with at most 200 mA. A
+        The jaws move to position 255, the closed end of the gripper's 0 to
+        255 scale, at speed 100 of 255 and with at most 200 mA. A
         part between the jaws stops them, and they keep pressing on it with that
         current. The command waits in the queue like a move, but the robot does
         not wait for a move to finish: it starts the jaws as soon as it has sent
@@ -5280,7 +5494,8 @@ class RobotClient:
         part. Wait for one of them before the arm lifts the part.
 
         Args:
-            timeout: Seconds to wait for the jaws to settle, in sync mode only.
+            timeout: Seconds to wait for the jaws to settle, in sync mode only;
+                `None` (the default) waits as long as they take.
             **options: Accepted as on a move: `speed`, `accel`, `duration`,
                 `profile`, `jerk`, `ramp_fraction`, `blend`, `blend_mode`,
                 `blend_continuity`, `ik_solver`, `singularity_strategy`, `samples`
@@ -5369,13 +5584,13 @@ class RobotClient:
         cid, code = last
         return GripperResult(code, command_id=cid)
 
-    def move_gripper(self, position: int, speed: int | None = None, current: int | None = None, timeout: float = DEFAULT_MOVE_TIMEOUT, **options: Any) -> str:
+    def move_gripper(self, position: int, speed: int | None = None, current: int | None = None, timeout: float | None = None, **options: Any) -> str:
         """Move the gripper's jaws to a position, as a queued command.
 
         The position is on the gripper's own scale, not in millimetres: 0 is the
         fully open end and 255 the fully closed end, as the gripper found them
         when it was calibrated, and the scale runs evenly in between.
-        `open_gripper()` and `close_gripper()` use 1 and 254. A part between the
+        `open_gripper()` and `close_gripper()` use 0 and 255. A part between the
         jaws stops them, and they keep pressing on it with `current`.
 
         Otherwise it behaves like them. The command waits in the queue like a
@@ -5395,13 +5610,14 @@ class RobotClient:
                 against something is reported once they press with most of it.
                 `None` means 200 mA. At most the current limit in the gripper's
                 configuration.
-            timeout: Seconds to wait for the jaws to settle, in sync mode only.
-            **options: Accepted as on a move: `speed`, `accel`, `duration`,
-                `profile`, `jerk`, `ramp_fraction`, `blend`, `blend_mode`,
+            timeout: Seconds to wait for the jaws to settle, in sync mode only;
+                `None` (the default) waits as long as they take.
+            **options: Accepted as on a move: `accel`, `duration`, `profile`,
+                `jerk`, `ramp_fraction`, `blend`, `blend_mode`,
                 `blend_continuity`, `ik_solver`, `singularity_strategy`, `samples`
-                and `dry_run`. Only `dry_run` changes a gripper command: the robot
-                checks it and moves nothing. An unknown setting or a bad value is
-                refused.
+                and `dry_run` (`speed` is this command's own argument above). Only
+                `dry_run` changes a gripper command: the robot checks it and moves
+                nothing. An unknown setting or a bad value is refused.
 
         Returns:
             The command id. The call returns once the robot has accepted the
@@ -5543,7 +5759,8 @@ class RobotClient:
         earlier gripper command can still be moving.
 
         Args:
-            timeout: Seconds to wait at most. `None` or `0` waits up to 120 s.
+            timeout: Seconds to wait at most. `None` (the default) waits as long as
+                the move takes; `0` checks once without waiting.
 
         Raises:
             CommandRejected: The command failed after the robot accepted it, for
@@ -5551,7 +5768,7 @@ class RobotClient:
                 connection was lost first (`CONNECTION_LOST` or `DISCONNECTED`).
                 Its `code` names the failure. Every later call raises it again,
                 until another command is queued or this client calls `stop()`.
-            RobotTimeout: The command had not finished after `timeout`, or 120 s.
+            RobotTimeout: The command had not finished after `timeout`.
 
         See also:
             `wait_idle()`, `wait_gripper_move_complete()`, `on_motion_complete()`
@@ -5564,7 +5781,7 @@ class RobotClient:
         """
         if self._last_queued is None:
             return
-        Connection.wait_done(self._last_queued, timeout or DEFAULT_MOVE_TIMEOUT)
+        Connection.wait_done(self._last_queued, timeout)       # None: as long as it takes (protocol 4)
 
     def wait_gripper_move_complete(self, timeout: float | None = None) -> None:
         """Wait until this client's last gripper command has settled.
@@ -5578,14 +5795,15 @@ class RobotClient:
         gripper command.
 
         Args:
-            timeout: The longest wait, in seconds. `None` or 0 mean 120 s.
+            timeout: The longest wait, in seconds. `None` (the default) waits as
+                long as the jaws take; `0` checks once without waiting.
 
         Raises:
             CommandRejected: The gripper command failed: its code says why, for
                 example `GRIPPER_SETTLE_TIMEOUT`, `SUPERSEDED`, `STOPPED` or
                 `ABORTED`, or the connection closed before it settled. Each call
-                raises it again until the next gripper command, and `wait_idle()`
-                reports the same failure once more, as `MotionFailed`.
+                raises it again until the next gripper command; `wait_idle()`
+                does not report it again.
             RobotTimeout: The command had not settled within `timeout`.
 
         See also:
@@ -5601,7 +5819,7 @@ class RobotClient:
         if self._last_gripper_queued is None:
             return
         Connection.wait_done(self._last_gripper_queued,
-                             timeout or DEFAULT_MOVE_TIMEOUT)
+                             timeout)
 
     def wait_holding_part(self, timeout: float | None = None) -> GripperResult:
         """Wait until the last gripper command has settled holding a part.
@@ -5613,11 +5831,11 @@ class RobotClient:
         `move_gripper()` that closes, before the arm moves away.
 
         Args:
-            timeout: The longest wait for the jaws to settle, in seconds. `None` or
-                0 mean 120 s.
+            timeout: The longest wait for the jaws to settle, in seconds. `None`
+                (the default) waits as long as they take; `0` checks once.
 
         Returns:
-            The command's `GripperResult`: code 2 after a close. Code 1, an opening
+            The command's `GripperResult`: code 1 after a close. Code 2, an opening
             that something blocked, passes too.
 
         Raises:
@@ -5641,7 +5859,7 @@ class RobotClient:
             ...     print(missed.result)
         """
         self.wait_gripper_move_complete(timeout)
-        result = self.gripper_result()
+        result = self._awaited_gripper_result()
         if result is None or not result.object_detected:
             raise GripFailed("holding a part", result)
         return result
@@ -5657,8 +5875,8 @@ class RobotClient:
         that opens.
 
         Args:
-            timeout: The longest wait for the jaws to settle, in seconds. `None` or
-                0 mean 120 s.
+            timeout: The longest wait for the jaws to settle, in seconds. `None`
+                (the default) waits as long as they take; `0` checks once.
 
         Returns:
             The command's `GripperResult`, with code 3.
@@ -5683,10 +5901,20 @@ class RobotClient:
             GripperResult(code=3, 'reached target, no object')
         """
         self.wait_gripper_move_complete(timeout)
-        result = self.gripper_result()
+        result = self._awaited_gripper_result()
         if result is None or not result.reached_target:
             raise GripFailed("released and at target", result)
         return result
+
+    def _awaited_gripper_result(self) -> GripperResult | None:
+        """The result of the gripper command wait_gripper_move_complete() waited for — not the connection's last one
+        (review P6, 2026-11-20: after a stop or a refused close, a stale "holding" of an earlier command passed
+        wait_holding_part()). None when this client sent none, or it settled without reporting why."""
+        p = self._last_gripper_queued
+        code = (getattr(p, "data", None) or {}).get("gripper_object") if p is not None else None
+        if code is None:
+            return None
+        return GripperResult(int(code), command_id=p.cid)
 
     def wait(self, predicate: Callable[[dict], bool], timeout: float | None = WAIT_STATE_TIMEOUT, what: str = 'wait') -> None:
         """Wait until the robot's status meets a condition of your own.
@@ -5802,7 +6030,8 @@ class RobotClient:
 
         When homing ends in an error, it raises `HomingFailed` at once instead of
         waiting out the timeout. It also raises it when the arm is not homed and
-        an error is latched, such as a pressed E-stop, even if no homing ran.
+        an error is latched, such as a pressed E-stop, even if no homing ran, and
+        when a homing it saw running was stopped before it finished.
         Warnings do not count.
 
         Args:
@@ -5811,7 +6040,11 @@ class RobotClient:
         Raises:
             HomingFailed: Homing ended with an error, or an error is latched while
                 the arm is not homed. Its `errors` lists the robot's error and
-                warning keys, for example `J3:HOMING_FAILED`.
+                warning keys, for example `J3:HOMING_FAILED`. Or a homing it saw
+                running was stopped before it finished (`errors` empty).
+            HomingQuestion: Homing asks about a joint that homed off its usual
+                spot. Answer with `accept_homing_reference()`, or end the
+                homing with `stop()`.
             RobotTimeout: The arm was not homed within `timeout`, for example
                 because the robot refused or abandoned the homing.
             RobotConnectionError: The client is not connected, or lost its
@@ -6073,6 +6306,621 @@ class RobotClient:
         """
         return self._immediate("get_hardware", [1 if can else 0])
 
+    def read_drive_parameters(self, drive: int | None = None, wait: bool | None = None) -> None:
+        """Read every parameter that the drives hold now.
+
+        The robot asks each drive for its parameters (about 90 each: gains and
+        limits, the motor model, the control loops, the watchdog, the build and
+        board ids) one at a time, paced between its regular status requests, so
+        its control loop does not slow down. All drives take about 5 s, one drive
+        under 1 s. A new read replaces one that is still running. It moves
+        nothing and changes nothing; it works in any mode. Read the values with
+        `get_drive_parameters()`.
+
+        Args:
+            drive: The drive to read: 1 to the number of joints for a joint, one
+                more for a CAN gripper. `None` reads every drive.
+            wait: Wait until the read has finished, up to 30 s.
+                `None` follows the client's `sync` setting.
+
+        Raises:
+            CommandRejected: The robot refused it: no such drive. Or RTI refused
+                it or did not answer within 1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s, or, with `wait`,
+                the read had not finished after 30 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: `drive` is not one of this robot's drives.
+            RTI_REFUSED: RTI refused it: no such drive. The message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        See also:
+            `get_drive_parameters()`, `get_hardware()`
+
+        Examples:
+            >>> robot.read_drive_parameters(wait=True)
+            >>> robot.read_drive_parameters(6, wait=True)
+        """
+        self._immediate("read_drive_parameters", [] if drive is None else [drive])
+        if self._should_wait(wait):
+            deadline = time.monotonic() + 30.0
+            while True:
+                if (self.get_drive_parameters(drive)["read"]["state"] or "") != "reading":
+                    return
+                if time.monotonic() > deadline:
+                    raise RobotTimeout("read_drive_parameters: the read had not finished after 30 s")
+                time.sleep(0.2)
+
+    def get_drive_parameters(self, drive: int | None = None) -> dict:
+        """Return the drive parameters that the last read found.
+
+        Each value is what the drive answered when it was read with
+        `read_drive_parameters()`; nothing is read now. A parameter not read
+        yet has the value `None`. It moves nothing.
+
+        Args:
+            drive: One drive: 1 to the number of joints for a joint, one more for
+                a CAN gripper. `None` returns every drive.
+
+        Returns:
+            A dict:
+            `read`: the read's `state` (`"idle"`, `"reading"` or `"done"`), `done`
+                and `total` (requests), and `drive` (the one being read now, or
+                `None`).
+            `drives`: per drive (`"J1"` ... and `"gripper"`): `read_utc` (when
+                its read finished, an ISO 8601 UTC time, or `None`) and
+                `parameters`, a list of dicts: `number`, `name`, `value` (a
+                number, or `None`) and `state` (`"read"`, `"not read"`,
+                `"unknown"` to its firmware, `"no answer"` or `"asked"`).
+
+        Raises:
+            CommandRejected: The robot refused it: no such drive.
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: `drive` is not one of this robot's drives.
+
+        See also:
+            `read_drive_parameters()`, `get_hardware()`
+
+        Examples:
+            >>> j1 = robot.get_drive_parameters(1)["drives"]["J1"]
+            >>> [p["value"] for p in j1["parameters"] if p["number"] == 16]
+            [2400.0]
+        """
+        return self._immediate("get_drive_parameters", [] if drive is None else [drive])
+
+    def write_drive_parameter(self, drive: int, number: int, value: float) -> None:
+        """Write one of a drive's own settings into the drive.
+
+        For the settings only the drive holds, which the robot never sends it:
+        its motor model (R, L), its control loops' bandwidths and speed estimate,
+        the commutation delay, the position input filter, the integral deadband,
+        the Id setpoint, Rstint, the thermistor, the watchdog fallback, the
+        heartbeat, the sound limit, and the anti-cogging, encoder-table and
+        switching-zero switches (`get_drive_parameters()` lists their numbers).
+        The value goes into the drive's working memory and is read back at once;
+        it is lost at the drive's next power-off unless `save_drive_config()`
+        stores it. Only with the arm disabled. The gains and limits the robot
+        sends are set with `set_pid_gains()` and
+        `save_drive_parameter_to_xml()` instead.
+
+        Args:
+            drive: 1 to the number of joints for a joint, one more for a CAN
+                gripper.
+            number: The parameter's number.
+            value: Its new value, a whole number in the drive's own units.
+
+        Raises:
+            CommandRejected: The robot refused it: the arm is enabled, another
+                client holds control, no such drive, a parameter not written
+                here, or not a whole number. Or RTI refused it or did not answer
+                within 1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: No such drive, a parameter not written here, or not a whole
+                number.
+            RTI_REFUSED: RTI refused it: the arm is enabled. The message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        Warning:
+            A wrong motor model or loop bandwidth can make that joint buzz or
+            unable to hold when it is next enabled: try a change on one joint, and
+            keep the old value at hand.
+
+        See also:
+            `save_drive_config()`, `get_drive_parameters()`, `set_pid_gains()`
+
+        Examples:
+            >>> robot.write_drive_parameter(6, 49, 2000)
+        """
+        self._immediate("write_drive_parameter", [drive, number, value])
+
+    def save_drive_config(self, drive: int) -> None:
+        """Store a drive's whole working config in its flash memory.
+
+        The drive has one save command: it stores everything it holds now, the
+        settings written with `write_drive_parameter()` and also the gains,
+        limits, watchdog and brake setting the robot sends it, and keeps them
+        after a power-off. While it saves, for up to about a second, it does not
+        answer; the robot does not report it lost meanwhile. Only with the arm
+        disabled. Read its values again afterwards with
+        `read_drive_parameters()`.
+
+        Args:
+            drive: 1 to the number of joints for a joint, one more for a CAN
+                gripper.
+
+        Raises:
+            CommandRejected: The robot refused it: the arm is enabled, another
+                client holds control, or no such drive. Or RTI refused it or did
+                not answer within 1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: No such drive.
+            RTI_REFUSED: RTI refused it: the arm is enabled. The message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        Warning:
+            What is saved comes back at every power-up of that drive, also
+            without the robot software, for example a coast setting that lets J2
+            or J3 drop when they are idle. Save only a drive whose values you have
+            checked.
+
+        See also:
+            `write_drive_parameter()`, `read_drive_parameters()`
+
+        Examples:
+            >>> robot.save_drive_config(6)
+            >>> robot.read_drive_parameters(6, wait=True)
+        """
+        self._immediate("save_drive_config", [drive])
+
+    def save_drive_parameter_to_xml(self, drive: int, number: int, value: float) -> dict:
+        """Save one of the gains or limits the robot sends to its config file.
+
+        For the values the robot sends every drive from its configuration at
+        start: the gains (8 to 14) and the velocity, current and voltage limits
+        (15 to 17). The value is written into that joint's entry in the robot's
+        XML file, or the gripper's file, changing only that number: every
+        comment stays. A copy of the file is kept in `temp_data/xml_backups/`
+        first, and the file is read again to check that only that value
+        changed. The robot uses it from its next start; `set_pid_gains()`
+        applies a joint's value now. It works in any mode.
+
+        Args:
+            drive: 1 to the number of joints for a joint, one more for a CAN
+                gripper.
+            number: The parameter's number, 8 to 17.
+            value: Its new value, in the drive's own units as in the file. The
+                limits are written as whole numbers.
+
+        Returns:
+            A dict: `file` (the file's name), `key` (the configuration key, for
+            example `motor_KPV`), `value` (as written) and `backup` (the copy's
+            name).
+
+        Raises:
+            CommandRejected: The robot refused it: another client holds control,
+                no such drive, a parameter it does not send, a value below 0 (or
+                0 for the velocity and current limits), or the file could not be
+                changed (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: No such drive, a parameter not sent from the file, or a value
+                out of range.
+            INTERNAL: The file could not be written, or reading it again found
+                another change; the file is then put back as it was.
+
+        Warning:
+            A limit in the file is the most the robot ever asks of that joint.
+            Raise one only within what the joint's motor and drive are made for.
+
+        See also:
+            `set_pid_gains()`, `get_drive_parameters()`
+
+        Examples:
+            >>> robot.save_drive_parameter_to_xml(3, 9, 0.02)
+        """
+        return self._immediate("save_drive_parameter_to_xml", [drive, number, value])
+
+    def begin_gripper_change(self) -> None:
+        """Begin changing the gripper with the arm holding its homing.
+
+        Use it before you unplug the gripper. The arm stays disabled and its
+        joints keep holding, so the wrist resists while you twist the gripper
+        off and on. The jaws go idle first, and let go of a part they hold.
+        While the gripper is being changed, its silence and its faults are not
+        reported, so unplugging it does not un-home the arm; enabling, the
+        gripper's commands and every mode but IDLE and motors off are refused.
+        A gripper plugged in again gets its settings from the robot by itself.
+        It works with any tool, also one without a drive such as the Flange,
+        to fit a gripper with one or the other way round. End it with
+        `end_gripper_change()`, naming the fitted tool's file when it is
+        another; `latest_status()["gripper"]["changing"]` and `["answering"]`
+        show where it is while the active tool has a drive. The new gripper's
+        jaws need calibrating afterwards (`calibrate_gripper()`).
+
+        Raises:
+            CommandRejected: The robot refused it: the arm is enabled or not in
+                IDLE, or another client holds control. Or RTI refused it or did
+                not answer within 1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: An argument was given; it takes none.
+            RTI_REFUSED: RTI refused it: the arm is enabled, it is not in IDLE,
+                or the gripper is already being changed. The message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        See also:
+            `end_gripper_change()`, `calibrate_gripper()`, `store_gripper_tool_id()`
+
+        Examples:
+            >>> robot.begin_gripper_change()
+            >>> # unplug the gripper, fit it again
+            >>> robot.end_gripper_change()
+        """
+        self._immediate("begin_gripper_change")
+
+    def end_gripper_change(self, gripper: str | None = None, removed: bool = False) -> dict:
+        """End changing the gripper once it answers again.
+
+        The robot clears the gripper drive's faults, then counts its silence
+        and faults again after one second. Enabling and the gripper's commands
+        work again. Refused while the gripper does not answer: plug it in
+        first. A tool without a drive (the Flange, a vacuum tool) answers
+        nothing and is not waited for; and from such a tool the robot cannot
+        hear the new gripper's drive yet: it checks its product and tool ID
+        once it answers, and reports its loss after one second if it never
+        does.
+
+        With `gripper`, another gripper's file is applied: the robot takes its
+        settings, its tool length, mass and collision model and its homing
+        set-up at once, without a restart, and saves it as the active gripper
+        in `config/system.xml`. The fitted gripper's drive must be the product
+        that file names, and its tool ID that file's (a drive with none stored
+        passes). Then the executor, the self-collision checker and the dashboard
+        restart with it, about 10 s: this client's connection drops and must
+        connect again. The reply comes once the file is saved, applied and
+        the restart has started; from then until the restart, enabling and
+        moves are refused. The arm keeps holding, and keeps its homing unless
+        `removed`.
+        A gripper with a tool ID proposes its file:
+        `latest_status()["gripper"]["proposed"]`. Any tool can be applied this
+        way, with a drive or without one.
+
+        Args:
+            gripper: The name of a gripper file in `grippers/` (without
+                `.xml`), for example `"SSG48"`. `None` keeps the active one.
+            removed: Whether the gripper was taken off the flange. Then the
+                arm is no longer homed: J6's Hall magnet and J5's stop sit on
+                the gripper, so they move with a re-fitted gripper. Home the
+                arm again; that homing takes J5's and J6's new spots for this
+                gripper without asking.
+
+        Returns:
+            A dict: `gripper` (the active gripper now) and `restart` (whether
+            the executor, the checker and the dashboard restart).
+
+        Raises:
+            CommandRejected: The robot refused it: the gripper is not being
+                changed, its drive does not answer, another client holds control,
+                or the gripper file is unknown, cannot be read, names another
+                product or another tool ID. Or RTI refused
+                it or did not answer within 1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: An unknown gripper file, a `removed` that is not True or
+                False, or more than two arguments.
+            RTI_REFUSED: RTI refused it: the gripper is not being changed, its
+                drive does not answer, a gripper is being applied, or the file
+                cannot be read, is a tool without a drive, names another product
+                or another tool ID than the fitted drive's. The message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+            GRIPPER_SWAP_FAILED: Another gripper's file was not applied
+                completely: `config/system.xml` could not be saved (nothing
+                changed), RTI failed while applying it, or the restart did not
+                start. In the last two cases the arm cannot be enabled until
+                the robot service restarts. The message names the step.
+
+        See also:
+            `begin_gripper_change()`, `calibrate_gripper()`, `home()`
+
+        Examples:
+            >>> robot.end_gripper_change()
+            >>> robot.end_gripper_change("SSG48", removed=True)
+            {'gripper': 'SSG48', 'restart': True}
+        """
+        args = [gripper, bool(removed)] if gripper is not None or removed else None
+        return self._immediate("end_gripper_change", args)
+
+    def store_gripper_tool_id(self) -> dict:
+        """Store this gripper's tool ID in its drive.
+
+        A gripper's drive can hold which gripper it is built into, its tool ID:
+        1 for an SSG-48, 11 to 33 for an MSG (the tens digit is the rail, 1, 2
+        or 3 for 100, 150 or 200 mm; the units digit the motor, 1, 2 or 3 for
+        the small, medium or large one), 200 to 254 for a gripper of your own.
+        The robot compares it with the `<tool_id>` in the active gripper's XML
+        all the time: another ID stops the robot (`GRIPPER_TOOL_MISMATCH`, it
+        cannot be enabled), since that XML's tool length, mass and collision
+        model would be wrong; 0, not stored yet, only gets a note. This command
+        writes the XML's ID into the drive and saves the drive's flash, so it
+        stays after a power-off. The save stores the drive's whole working
+        config, as `save_drive_config()` does. The drive does not answer for up
+        to about a second meanwhile. Only with the arm disabled. Nothing moves.
+
+        Returns:
+            A dict: `tool_id` (the number stored) and `tool` (it in words, for
+            example "MSG, 150 mm rail, 21.5 mm motor").
+
+        Raises:
+            CommandRejected: The robot refused it: the arm is enabled, another
+                client holds control, there is no CAN gripper, or its XML
+                declares no tool ID. Or RTI refused it or did not answer within
+                1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            NO_GRIPPER: The robot has no CAN gripper.
+            BAD_ARGS: The active gripper's XML declares no `<tool_id>`.
+            RTI_REFUSED: RTI refused it: the arm is enabled, the gripper's drive
+                has not reported its identity yet, or its flash cannot keep the
+                ID (firmware before 109). The message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        Warning:
+            Store it only with the gripper the XML describes fitted. An ID
+            stored in the wrong gripper's drive hides the mismatch this check
+            exists for.
+
+        See also:
+            `save_drive_config()`, `get_drive_parameters()`
+
+        Examples:
+            >>> robot.store_gripper_tool_id()
+            {'tool_id': 21, 'tool': 'MSG, 150 mm rail, 21.5 mm motor'}
+        """
+        return self._immediate("store_gripper_tool_id")
+
+    def identify_arm(self) -> None:
+        """Play this arm's identify tune through one of its motors.
+
+        A short tune, so you can hear which arm a client is talking to: the one
+        chosen with `set_sound(identify_tune=...)` (`"fanfare"` as shipped). One
+        drive plays it: J2, unless `set_sound(node=...)` names another. At rest
+        it plays on the robot's sound axis (`q` as shipped: the tone is a small
+        torque at its pitch, which nothing judges at rest); in EXEC, JOG, RTI
+        and SOFT_RTI on `d` (no torque), so it never disturbs a move. Nothing
+        moves. It plays with the arm enabled or disabled, in any mode except
+        with the motors off, while flashing and while the robot starts. It needs
+        no control of the robot.
+
+        Raises:
+            CommandRejected: RTI refused it: the identify sound is switched off,
+                or the drives do not hold now. Or RTI did not answer within 1 s
+                (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            RTI_REFUSED: The identify sound is switched off
+                (`set_sound(identify=0)`), or the drives do not hold now: the
+                motors are off, the robot is flashing a drive or starting. The
+                message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        See also:
+            `set_sound()`, `beep()`, `play_tune()`
+
+        Examples:
+            >>> robot.identify_arm()
+        """
+        self._immediate("identify_arm")
+
+    def beep(self, freq_hz: float = 880.0, duration_s: float = 0.2) -> None:
+        """Play one tone through the arm's playing motor.
+
+        The command returns as soon as the robot has taken the tone; the tone
+        then sounds for `duration_s`. A tone or tune asked for while another
+        plays replaces it. A program's tone always plays on the `d` axis: it
+        makes no torque, so a tone during a move never disturbs the move or the
+        contact checks; it is quieter than the robot's own sounds. Programs'
+        sounds are switched on or off together with `set_sound(programs=...)`.
+
+        Args:
+            freq_hz: The pitch, 20 to 3000 Hz. A gripper's drive, if it plays,
+                sounds only up to 2500 Hz.
+            duration_s: How long it sounds, 0.02 to 5 s.
+
+        Raises:
+            CommandRejected: The robot refused it: a value is out of range, or
+                another client holds control. Or RTI refused it or did not answer
+                within 1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: The pitch or the duration is out of range, or not a number.
+            RTI_REFUSED: Programs' sounds are switched off
+                (`set_sound(programs=0)`), or the drives do not hold now: the
+                motors are off, the robot is flashing a drive or starting. The
+                message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        See also:
+            `play_tune()`, `set_sound()`
+
+        Examples:
+            >>> robot.beep()
+            >>> robot.beep(440, 0.5)
+        """
+        self._immediate("beep", [freq_hz, duration_s])
+
+    def play_tune(self, notes: list) -> None:
+        """Play a tune through the arm's playing motor.
+
+        The drive plays the notes in order with its own timing, so they keep
+        their lengths exactly. The command returns as soon as the robot has
+        taken the tune. A tone or tune asked for while another plays replaces
+        it. Like `beep()`, it plays on the `d` axis: no torque during a move.
+        Programs' sounds are switched on or off together with
+        `set_sound(programs=...)`.
+
+        Args:
+            notes: 1 to 30 `(note, seconds)` pairs. The note is a name such as
+                `"A4"` (440 Hz), `"C#5"` or `"Eb3"`, a pitch from 20 to 3000 Hz,
+                or 0 for a rest. Each lasts 0.02 to 5 s.
+
+        Raises:
+            CommandRejected: The robot refused it: a note is not valid, or
+                another client holds control. Or RTI refused it or did not answer
+                within 1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: No notes or more than 30, a note that is not a `(note,
+                seconds)` pair, an unknown note name, a pitch out of range, or a
+                length out of range. The message names the note.
+            RTI_REFUSED: Programs' sounds are switched off
+                (`set_sound(programs=0)`), or the drives do not hold now: the
+                motors are off, the robot is flashing a drive or starting. The
+                message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        See also:
+            `beep()`, `set_sound()`
+
+        Examples:
+            >>> robot.play_tune([("C5", 0.1), ("E5", 0.1), ("G5", 0.2)])
+            >>> robot.play_tune([("A3", 0.2), (0, 0.1), ("A3", 0.3)])
+        """
+        self._immediate("play_tune", [[list(n) if isinstance(n, tuple) else n for n in notes]])
+
+    def play_sound(self, name: str) -> None:
+        """Play a tune from the robot's sound library by its name.
+
+        The library holds 15 short tunes: `"power_up"`, `"rise"`,
+        `"low_double"`, `"fanfare"`, `"sweep_up"`, `"sweep_down"`,
+        `"ding_dong"`, `"double_beep"`, `"chirp"`, `"fall"`, `"minor"`,
+        `"alarm"`, `"triple_low"`, `"heartbeat"` and `"arpeggio"`. The robot's own
+        sounds each play one of them, chosen with `set_sound()`. At rest the
+        tune plays on the robot's sound axis, as the robot's own sounds do; in
+        EXEC, JOG, RTI and SOFT_RTI on `d` (no torque), so it never disturbs a
+        move. The command returns as soon as the robot has taken it; a tone or
+        tune asked for while another plays replaces it. Switched on or off with
+        programs' sounds: `set_sound(programs=...)`.
+
+        Args:
+            name: The tune's name, one of the 15 above.
+
+        Raises:
+            CommandRejected: The robot refused it: no such tune, or another
+                client holds control. Or RTI refused it or did not answer within
+                1 s (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: `name` is not a tune of the library.
+            RTI_REFUSED: Programs' sounds are switched off
+                (`set_sound(programs=0)`), or the drives do not hold now: the
+                motors are off, the robot is flashing a drive or starting. The
+                message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The command may still have taken effect.
+
+        See also:
+            `set_sound()`, `play_tune()`, `beep()`
+
+        Examples:
+            >>> robot.play_sound("ding_dong")
+        """
+        self._immediate("play_sound", [name])
+
+    def set_sound(self, **settings: Any) -> None:
+        """Change the robot's sound settings and save them.
+
+        Each setting named is written into the `<sound>` block of
+        `config/system.xml`, changing only that value: every comment stays, and
+        a copy of the file is kept in `temp_data/xml_backups/` first. The robot
+        uses the new values at once and at every start. Settings not named keep
+        theirs.
+
+        Args:
+            **settings: Any of these: `boot`, `homing_done`, `error`,
+                `identify` and `programs`, each 1 or 0 (or `True` / `False`),
+                switch the five sounds on or off: the chime when the robot is
+                ready after it starts, the chime when homing ends, the tune when
+                an error latches, `identify_arm()`, and programs' `beep()` and
+                `play_tune()`. `axis`: the axis of the robot's own sounds, `"q"`
+                (louder: the tone is a small torque at its pitch) or `"d"` (no
+                torque, quieter); programs' tones always play on `"d"`.
+                `current_ma`: the loudness as a current, 10 to 1000 mA (a drive's tone
+                never takes more than that drive's own current limit).
+                `drive`: the drive that plays, 1 for J1 up to the last joint,
+                one more for a CAN gripper. `limit_mv`: the most voltage the sound may
+                use, 500 to 6000 mV. `boot_tune`, `homing_done_tune`,
+                `error_tune` and `identify_tune`: the tune each of the robot's
+                own sounds plays, a name from the library (see `play_sound()`).
+
+        Defaults:
+            From `config/system.xml`. As shipped: all five sounds on, `axis`
+            `"q"`, `current_ma` 290 mA, `drive` 2 (J2), `limit_mv` 3600 mV (the
+            values chosen on PAR6 by ear); the tunes `boot_tune` `"arpeggio"`,
+            `homing_done_tune` `"rise"`, `error_tune` `"low_double"`,
+            `identify_tune` `"fanfare"`. A tune missing from the file is that
+            sound's default (`boot_tune` `"power_up"`).
+
+        Raises:
+            CommandRejected: The robot refused it: an unknown setting or a value
+                out of range, another client holds control, or the file could not
+                be changed. Or RTI refused it or did not answer within 1 s
+                (`Errors:`).
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        Errors:
+            BAD_ARGS: No setting named, an unknown setting, a value out of range,
+                or a tune not in the library.
+            INTERNAL: The file could not be written, or the edited file did not
+                read back the values; the file is left unchanged.
+            RTI_REFUSED: RTI did not take a setting. The message says why.
+            RTI_NOT_RUNNING: RTI did not answer within 1 s: it is not running or not
+                responding. The file is already saved.
+
+        See also:
+            `identify_arm()`, `beep()`, `play_tune()`
+
+        Examples:
+            >>> robot.set_sound(error=0)
+            >>> robot.set_sound(axis="q", current_ma=300)
+        """
+        self._immediate("set_sound", dict(settings))
+
     def get_versions(self) -> dict:
         """Return the version of every part of the robot.
 
@@ -6122,6 +6970,36 @@ class RobotClient:
             '0.10.0'
         """
         return self._immediate("get_versions")
+
+    def get_motion_settings(self) -> dict:
+        """Read the motion settings every queued move starts from.
+
+        The session settings are the robot's, not one program's: `set_joint_speed()`,
+        `set_blending()`, `set_profile()`, `set_ik_solver()` and
+        `set_completion_policy()` set them for every move that does not name its
+        own. They go back to their start values when control passes to another
+        client or is released, and when the robot software restarts; the same
+        client taking control again keeps them. The status carries the same dict
+        as `motion_settings`.
+
+        Returns:
+            A dict: `speed` (percent of the speed limits), `blend` (percent, the
+            exact-velocity blend `set_blending()` sets), `profile`, `ik_solver` and
+            `completion_policy`.
+
+        Raises:
+            RobotTimeout: The robot did not answer within 5 s.
+            RobotConnectionError: The client is not connected.
+
+        See also:
+            `set_joint_speed()`, `set_blending()`, `set_profile()`, `set_ik_solver()`,
+            `set_completion_policy()`
+
+        Examples:
+            >>> robot.get_motion_settings()["speed"]
+            100.0
+        """
+        return self._immediate("get_motion_settings")
 
     def set_log_level(self, name: str, level: str) -> Any:
         """Set the level of one of the robot's loggers, without a restart.
@@ -6282,6 +7160,12 @@ class RobotClient:
         Returns:
             A dict:
             `mode`, `state` and `homed`: as in `latest_status()`.
+            `rti_alive`: false once the robot's real-time loop has stopped
+                (no tick for 0.5 s): every other value is then the last one it
+                wrote, and moves are refused with `RTI_NOT_RUNNING`.
+            `homing_question`: while homing asks about joints that homed off
+                their usual spot, each one and how far, in degrees, such as
+                `{"J2": 5.63}`; otherwise `None` (as in `latest_status()`).
             `pose_angles`: `"xyz-mobile"`, the pose angles R = Rx Ry Rz that this
                 robot reads and returns.
             `runtime_version`: the robot software's version, such as `"0.10.0"`.

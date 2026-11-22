@@ -20,7 +20,18 @@ functions, importable by both the executor and (later) tests without side effect
 # 2 (2026-10-24, user: "yes, percent + protocol 2"): every share of a limit is a percent, 0 < p <= 100 (jog 0-100) — a
 # move's speed / accel / jerk, set_joint_speed, jog's speed. Under 1 a value <= 1 was a fraction, so "1 %" ran at 100 %;
 # a client and a robot of different numbers refuse each other at connect instead of misreading a speed.
-PROTOCOL_VERSION = 2
+# 3 (2026-11-19, user: "Raise the version to 3"): a gripper result's object codes 1 and 2 swapped their meaning (1 =
+# an object detected while CLOSING, 2 = while OPENING: the driver library 1.22 reads the firmware's bits right) — a
+# program testing a raw code would read the other direction silently; GripperResult.object_detected is unchanged.
+# 4 (2026-11-22, review P1 / P8, the user: "all from 1"): every joint NUMBER counts from 1 (jog, set_pid_gains;
+# set_sound's `node` became `drive`, 1 for J1 up to the last drive), rti_set_vel_scale is a percent, and the client's
+# motion waits wait as long as it takes by default — a program written for 3 would jog the joint next to the one it
+# means.
+PROTOCOL_VERSION = 4
+
+# The commands whose arguments changed their meaning in protocol 4: a connection that declares an older protocol (or
+# none) is refused (CLIENT_TOO_OLD) rather than move or tune the joint next to the one it means.
+RENUMBERED_COMMANDS = frozenset({"jog", "set_pid_gains", "set_sound", "rti_set_vel_scale"})
 
 # The commands whose arguments carry pose ANGLES (2026-10-21, with versioning V5). Pose angles changed their meaning
 # on 2026-10-21 (R = Rx(rx) Ry(ry) Rz(rz)), and a client from before then sends no "protocol" key: the executor refuses
@@ -62,6 +73,12 @@ ALWAYS_OPEN = frozenset({
     "get_hardware",
     # Every part's version (2026-10-21): the runtime, the OS, the description package, the box, each drive.
     "get_versions",
+    # The session motion settings in force (2026-11-22, review P8): a read — moves nothing, changes nothing.
+    "get_motion_settings",
+    # Every drive's parameters (2026-11-16): a read, paced in RTI's poll slot — moves nothing, changes nothing.
+    "read_drive_parameters", "get_drive_parameters",
+    # "Which arm is this?" (2026-11-17): a short tune through one motor — moves nothing.
+    "identify_arm",
     # make-it-safer — anyone, always, no exceptions
     "stop", "pause", "disable", "safety_stop", "clear_errors",
     # A jog has NO timeout: the GUI sends one jog on mouse-down and one jog_stop on
@@ -72,6 +89,9 @@ ALWAYS_OPEN = frozenset({
     # surface: the rule below was already written in the jog_stop protocol comment
     # ("a released jog button always halts motion") and the gate contradicted it.
     "jog_stop",
+    # A held jog's keep-alive (2026-11-18 review G3): it only extends the SENDING connection's own jog, and must never
+    # be refused while the release it guards is pending.
+    "jog_alive",
     # Giving up control is always allowed. `take_control` is here too, but NOT because it is
     # harmless — because routing it through the gate would make a forced takeover impossible:
     # you would need control in order to take control. It does its own claim, with the force
@@ -144,7 +164,30 @@ COMMAND_RULES = {
     "capture_telemetry": (IMMEDIATE, None, None, False),
     "stop_capture":      (IMMEDIATE, None, None, False),
     "get_hardware":      (IMMEDIATE, None, None, False),   # utility/hardware_report.py (2026-10-18)
+    "read_drive_parameters": (IMMEDIATE, None, None, False),   # utility/drive_params.py (2026-11-16)
+    "get_drive_parameters": (IMMEDIATE, None, None, False),
+    # Writing them (2026-11-16, the user's decisions): a drive-only value into the drive's RAM, and the drive's whole
+    # working config into its flash — only with the arm DISABLED; an RTI-sent value into the robot / gripper XML (the
+    # next start uses it; set_pid_gains applies it live) — any mode. Owned: they change the robot.
+    "write_drive_parameter": (IMMEDIATE, None, "DISABLED", False),
+    "save_drive_config":    (IMMEDIATE, None, "DISABLED", False),
+    # the gripper XML's tool id into the gripper drive's flash (2026-11-17): like save_drive_config, arm disabled
+    "store_gripper_tool_id": (IMMEDIATE, None, "DISABLED", False),
+    # the Change-gripper mode (TODO/live_gripper_swap_plan.md P1, 2026-11-17): begun in IDLE with the arm disabled;
+    # ended in any mode (an E-stop meanwhile leaves the arm in ACTIVE_ERROR) — RTI checks the gripper answers
+    "begin_gripper_change": (IMMEDIATE, ["IDLE"], "DISABLED", False),
+    "end_gripper_change":   (IMMEDIATE, None, None, False),
+    "save_drive_parameter_to_xml": (IMMEDIATE, None, None, False),
+    # Sound through the motors (2026-11-17, utility/sound.py): any mode here; RTI refuses when the use's switch is
+    # off or the drives do not hold (motors off, flashing, starting). identify_arm is open to everyone; a program's
+    # tones and the settings are owned.
+    "identify_arm":  (IMMEDIATE, None, None, False),
+    "beep":          (IMMEDIATE, None, None, False),
+    "play_tune":     (IMMEDIATE, None, None, False),
+    "play_sound":    (IMMEDIATE, None, None, False),
+    "set_sound":     (IMMEDIATE, None, None, False),
     "get_versions":      (IMMEDIATE, None, None, False),   # utility/versions.py (2026-10-21)
+    "get_motion_settings": (IMMEDIATE, None, None, False),  # the session's speed / blend / profile / ... (review P8)
     # IK only, moves nothing — any mode, any state, homed or not (`near` defaults to the measured
     # joints, which only picks WHICH solution is returned, never whether one exists).
     "is_reachable":   (IMMEDIATE, None, None, False),
@@ -166,6 +209,10 @@ COMMAND_RULES = {
     # forwarded it, RTI refused the switch into its activity log only, and in EXEC the executor had already aborted
     # every client's program (_LEAVES_EXEC) while the arm played on what RTI held. An error latched means DISABLED.
     "home":          (IMMEDIATE, ["IDLE"], "ENABLED", False),
+    # The answer to homing's question (2026-11-16, user: "pause and ask"): a joint homed off where this arm's joint
+    # always homes, and homing holds the arm until answered — accept, or stop (the homing ends, not homed). Only in
+    # HOMING (RTI refuses it when no question waits).
+    "accept_homing_reference": (IMMEDIATE, ["HOMING"], "ENABLED", False),
     "clear_errors":   (IMMEDIATE, None, None, False),
     "stop":          (IMMEDIATE, None, None, False),
     # pause/resume only mean something mid-EXEC-motion — reject cleanly elsewhere
@@ -192,7 +239,11 @@ COMMAND_RULES = {
     # Mode entry: JOG mirrors enter_exec_mode's rule — the state machine's REQUIRES_HOMED
     # set contains JOG, and every non-IDLE transition needs ENABLED. IDLE is always allowed.
     "enter_jog_mode":  (IMMEDIATE, ["IDLE", "JOG"], "ENABLED", True),
-    "enter_idle_mode": (IMMEDIATE, None, None, False),
+    # 2026-11-22 (review C20, the user: "Refuse with a hint"): every mode but the two that have their own way out —
+    # it ended a firmware flash (CAN traffic resumed mid-flash) and a safety stop. The refusal names that way
+    # (exit_flashing_mode() / release_safety_stop(), _WAY_TO_IDLE); stop() and disable() still end both (2026-10-23).
+    "enter_idle_mode": (IMMEDIATE, ["BOOTING", "IDLE", "ACTIVE_ERROR", "HOMING", "JOG", "RTI", "SOFT_RTI", "EXEC",
+                                    "HAND_GUIDING", "IMPEDANCE"], None, False),
     # --- firmware flashing (docs/firmware_flashing.md) ---
     # FLASHING hands the CAN bus to an external flasher while RTI keeps ticking.
     # Deliberately NOT gated on ENABLED or homed here: the state machine treats it
@@ -216,6 +267,7 @@ COMMAND_RULES = {
     # allowed in any mode so a released jog button always halts motion, even if a mode change raced.
     "jog":         (IMMEDIATE, ["JOG"], None, False),
     "jog_stop":        (IMMEDIATE, None, None, False),
+    "jog_alive":       (IMMEDIATE, None, None, False),     # executor-only: keeps this connection's jog going
     # Jog configuration — persistent on RTI's JOG handler, applied regardless of current mode.
     "set_jog_accel":        (IMMEDIATE, None, None, False),
     "set_jog_profile":      (IMMEDIATE, None, None, False),

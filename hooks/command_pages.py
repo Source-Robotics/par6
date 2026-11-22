@@ -51,16 +51,16 @@ GROUPS_MOTION = ["move_joints", "move_pose", "move_linear", "move_linear_rel_wor
 GROUPS_ROBOT_CONTROL = ["enable", "disable", "home", "clear_errors", "enter_idle_mode", "enter_exec_mode",
                         "enter_jog_mode", "stop", "pause", "resume", "safety_stop", "release_safety_stop",
                         "enter_flashing_mode", "exit_flashing_mode", "take_control", "release_control",
-                        "control_holder", "holds_control", "set_force_confirm"]
+                        "control_holder", "holds_control", "set_force_confirm", "accept_homing_reference"]
 GROUPS_WAITING = ["wait_idle", "wait_motion_complete", "wait_mode", "wait_homed", "wait_enabled", "wait_error_reset",
                   "wait"]
-GROUPS_MOTION_SETTINGS = ["set_joint_speed", "set_profile", "set_blending", "set_ik_solver", "set_completion_policy"]
-GROUPS_JOGGING = ["jog", "jog_stop", "set_jog_accel", "set_jog_profile", "set_jog_jerk_factor", "set_jog_control_mode"]
+GROUPS_MOTION_SETTINGS = ["set_joint_speed", "set_profile", "set_blending", "set_ik_solver", "set_completion_policy", "get_motion_settings"]
+GROUPS_JOGGING = ["jog", "jog_stop", "set_jog_accel", "set_jog_profile", "set_jog_jerk_factor", "set_jog_control_mode", "jog_alive"]
 GROUPS_GRIPPER = ["open_gripper", "close_gripper", "move_gripper", "wait_gripper_move_complete", "wait_holding_part",
-                  "wait_released_part", "gripper_result", "calibrate_gripper", "set_gripper_ctrl_mode", "set_gripper"]
-GROUPS_IO = ["set_digital_output", "get_digital_input"]
+                  "wait_released_part", "gripper_result", "calibrate_gripper", "set_gripper_ctrl_mode", "set_gripper", "begin_gripper_change", "end_gripper_change", "store_gripper_tool_id"]
+GROUPS_IO = ["set_digital_output", "get_digital_input", "beep", "play_tune", "play_sound"]
 GROUPS_STATUS = ["get_joints", "get_pose", "latest_status", "get_status", "errors", "is_reachable", "get_health",
-                 "get_hardware", "get_versions"]
+                 "get_hardware", "get_versions", "read_drive_parameters", "get_drive_parameters"]
 GROUPS_SAFETY = ["set_gravity_comp", "set_inertia_comp", "set_coriolis_comp", "set_friction_ff", "set_friction_comp",
                  "set_payload", "set_collision_detection", "get_zones", "reload_zones", "get_joint_walls",
                  "set_joint_wall", "save_joint_walls"]
@@ -72,7 +72,7 @@ GROUPS_CONNECTION = ["connect", "disconnect", "connected", "on_error", "on_statu
                      "on_motion_error", "remote_ip", "local_ip", "local_label"]
 GROUPS_DIAGNOSTICS = ["joint_test", "free_joint", "hall_check", "set_pid_gains", "set_can_read_first",
                       "set_log_level", "capture_telemetry", "stop_capture", "set_recipe", "reload_recipes",
-                      "reload_filters"]
+                      "reload_filters", "identify_arm", "write_drive_parameter", "save_drive_config", "save_drive_parameter_to_xml", "set_sound"]
 GROUPS = {
     "motion": GROUPS_MOTION,
     "robot_control": GROUPS_ROBOT_CONTROL,
