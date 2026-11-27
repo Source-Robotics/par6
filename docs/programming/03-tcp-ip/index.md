@@ -12,5 +12,6 @@ status: draft
 - [Responses and messages](responses.md)
 - [Waiting, callbacks and completion](waiting-and-callbacks.md)
 - [Management of errors and safety stops](errors-and-safety-stops.md)
-- [Monitoring (UDP telemetry)](monitoring.md)
+- [Telemetry stream](monitoring.md)
+- [Camera stream](camera.md)
 - [Writing a client in another language](other-languages.md)

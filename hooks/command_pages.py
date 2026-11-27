@@ -72,7 +72,7 @@ GROUPS_CONNECTION = ["connect", "disconnect", "connected", "on_error", "on_statu
                      "on_motion_error", "remote_ip", "local_ip", "local_label"]
 GROUPS_DIAGNOSTICS = ["joint_test", "free_joint", "hall_check", "set_pid_gains", "set_can_read_first",
                       "set_log_level", "capture_telemetry", "stop_capture", "set_recipe", "reload_recipes",
-                      "reload_filters", "identify_arm", "write_drive_parameter", "save_drive_config", "save_drive_parameter_to_xml", "set_sound"]
+                      "set_telemetry_destination", "set_telemetry_format", "reload_filters", "identify_arm", "write_drive_parameter", "save_drive_config", "save_drive_parameter_to_xml", "set_sound"]
 GROUPS = {
     "motion": GROUPS_MOTION,
     "robot_control": GROUPS_ROBOT_CONTROL,
@@ -101,6 +101,7 @@ CLASS_PAGES = {
                   "extras": ["RobotState", "JointPositionCommand", "JointVelocityCommand", "JointTorqueCommand",
                              "ControlLost", "MotionFinished"]},
     "GripperResult": {"group": "gripper", "module": "client", "var": "result", "extras": []},
+    "CameraClient": {"group": "status", "module": "camera_client", "var": "cam", "extras": ["CameraFrame"]},  # 4.0
 }
 # The pages: command -> its page, for every command of every group, and every class page.
 PAGES = {name: f"{GROUP_DIRS[group]}/{name}.md" for group, names in GROUPS.items() for name in names}

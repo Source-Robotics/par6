@@ -377,6 +377,16 @@
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],
+    "set_telemetry_destination": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "set_telemetry_format": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "stop": [
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"

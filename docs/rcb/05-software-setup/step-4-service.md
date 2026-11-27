@@ -3,8 +3,8 @@
 `scripts/setup_system.sh` does the part of the setup the repository cannot carry, and checks all of it. With `sudo`
 it sets up:
 
-- **Groups:** your user in `dialout`, `i2c` and `gpio`, for the UART to the mainboard, the display's I2C and the GPIO
-  header.
+- **Groups:** your user in `dialout`, `i2c`, `gpio` and `video`, for the UART to the mainboard, the display's I2C, the
+  GPIO header and the wrist camera.
 - **Password-free sudo** for the commands the runtime runs with `sudo` (bringing up `can0`, placing the CAN chip's
   interrupt threads, the display menu's reboot and power off), in `/etc/sudoers.d/10-rcb-runtime`, only where your
   user still needs a password for them.

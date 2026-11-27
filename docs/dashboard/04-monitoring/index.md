@@ -14,3 +14,4 @@ status: draft
 - [Power & Control Box](power-control-box.md)
 - [I/O](io.md)
 - [Plots](plots.md)
+- [Camera](camera.md)

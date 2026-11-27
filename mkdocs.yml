@@ -428,6 +428,7 @@ nav:
               - Waiting, callbacks and completion: programming/03-tcp-ip/waiting-and-callbacks.md
               - Errors and stops: programming/03-tcp-ip/errors-and-safety-stops.md
               - Telemetry stream: programming/03-tcp-ip/monitoring.md
+              - Camera stream: programming/03-tcp-ip/camera.md
               - Clients in other languages: programming/03-tcp-ip/other-languages.md
           - 4. Real-time interface:
               - rti/index.md
@@ -555,6 +556,7 @@ nav:
               - play_sound: programming/commands/io/play_sound.md
           - Status and data:
               - programming/commands/status/index.md
+              - CameraClient: programming/commands/status/CameraClient.md
               - get_joints: programming/commands/status/get_joints.md
               - get_pose: programming/commands/status/get_pose.md
               - latest_status: programming/commands/status/latest_status.md
@@ -623,6 +625,8 @@ nav:
               - stop_capture: programming/commands/diagnostics/stop_capture.md
               - set_recipe: programming/commands/diagnostics/set_recipe.md
               - reload_recipes: programming/commands/diagnostics/reload_recipes.md
+              - set_telemetry_destination: programming/commands/diagnostics/set_telemetry_destination.md
+              - set_telemetry_format: programming/commands/diagnostics/set_telemetry_format.md
               - reload_filters: programming/commands/diagnostics/reload_filters.md
               - identify_arm: programming/commands/diagnostics/identify_arm.md
               - write_drive_parameter: programming/commands/diagnostics/write_drive_parameter.md
@@ -656,6 +660,7 @@ nav:
               - Power & Control Box: dashboard/04-monitoring/power-control-box.md
               - I/O: dashboard/04-monitoring/io.md
               - Plots: dashboard/04-monitoring/plots.md
+              - Camera: dashboard/04-monitoring/camera.md
           - 5. Diagnostics:
               - dashboard/05-diagnostics/index.md
               - RT Diagnostics: dashboard/05-diagnostics/rt-diagnostics.md
@@ -728,9 +733,11 @@ nav:
           - Package changelog: simulation/package-changelog.md
       - AI & learning:
           - Overview: simulation/ai/index.md
+          - Recording training data: simulation/ai/recording.md
+          - Exporting to LeRobot: simulation/ai/export.md
+          - Running LeRobot on the arm: simulation/ai/inference.md
           - Teleoperation for data collection: simulation/ai/teleoperation.md
           - Vision-Language-Action: simulation/ai/vla.md
-          - Running inference: simulation/ai/inference.md
 
   - Support:
       - Getting help: support/index.md

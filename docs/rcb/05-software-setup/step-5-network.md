@@ -4,7 +4,9 @@
     No password, no key, no encryption. The command port lets in a PC by its IP address only, which is easy to fake,
     and the dashboard has no login at all: anyone who can open it can enable the arm, jog it, run programs and change
     settings. Run the robot on an isolated network: the robot, its control PC and nothing else, on a switch of their
-    own or a direct cable. Never open ports 8081, 29000 or 30001 to a shared network, and never to the internet.
+    own or a direct cable. Never open ports 8081, 29000, 30001, 30003, 30004 or 30050 to a shared network, and never to
+    the internet. The camera server and the recorder link check no address and have no login, and the telemetry goes
+    to the whole network as shipped: anyone on the network can see the wrist camera's pictures and the arm's state.
 
 ## The ports
 
@@ -13,9 +15,15 @@
 | Command hub: the Python client and every other client (TCP) | 29000 | a PC whose address is in the allowed list |
 | Real-time command stream (UDP) | 30001 | the paired PC, checked by its address |
 | Real-time state stream (UDP) | sent to port 30002 of the paired PC | |
-| Telemetry (UDP) | sent to port 30003 of every device on the subnet | anyone on the network can read it |
+| Soft real-time stream over TCP: commands in, state out (SOFT_RTI) | 30003 | the paired PC, checked by its address |
+| Telemetry (UDP) | sent from port 30030 to port 30003 of the telemetry destination: every device on the network as shipped, or one PC | anyone it reaches can read it |
+| Recorder link: every tick's telemetry packet (TCP) | 30004 | anyone who can reach it, one program at a time |
+| Camera server: the wrist camera's pictures (HTTP, see [Camera stream](../../programming/03-tcp-ip/camera.md)) | 30050 | anyone who can reach it, up to 8 at a time |
 | Dashboard (HTTP) | 8081 | anyone who can reach it |
 | Motor tuner and firmware flasher (HTTP), while the tool runs | 8082, 8083 | anyone who can reach it |
+
+Port 30003 is two ports: TCP 30003 on the robot carries a SOFT_RTI stream over TCP, and UDP 30003 on the receiving
+PC gets the telemetry. A firewall rule needs the protocol as well as the number.
 
 ## Allowing your PC
 
@@ -31,8 +39,18 @@ sudo systemctl restart autorun.service
 on an isolated network only. The real-time stream needs no entry: it follows the address of the PC's command
 connection.
 
-To send the telemetry to one PC instead of the whole subnet, set `TELEMETRY_DESTINATION` in the runtime's
-`config/networking.py` to that PC's address.
+The telemetry goes to every device on the network as shipped. To send it to one PC only, which spares a Wi-Fi
+network 250 packets a second, set that PC's address in the runtime's `config/system.xml` and restart the service
+(home the arm again afterwards):
+
+```xml
+<telemetry format="binary" destination="192.168.0.42"/>
+```
+
+`destination="broadcast"` sends to every device again. While the runtime runs,
+[`set_telemetry_destination()`](../../programming/commands/diagnostics/set_telemetry_destination.md) changes it until
+the next restart. The recorder link and the real-time state stream do not depend on it. More in
+[Telemetry stream](../../programming/03-tcp-ip/monitoring.md).
 
 !!! success "Check"
     On the control PC, the dashboard opens at `http://<robot address>:8081`, and a client connects

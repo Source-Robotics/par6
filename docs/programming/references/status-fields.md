@@ -16,13 +16,16 @@ The robot sends its status to every connected client whenever a field changes, c
 |---|---|---|
 | `type` | Always `"status"`. | text |
 | `runtime_version` | The robot software's version. | text, such as `"0.10.0"`; `"unknown"` if it cannot be read |
-| `protocols` | The protocol versions: `commands`, `rti`, `telemetry`. | whole numbers |
+| `protocols` | The protocol versions: `commands`, `rti`, `telemetry` (2: text or binary packets, see [Telemetry stream](../03-tcp-ip/monitoring.md)) and `camera` (the camera server's frame header). | whole numbers |
 | `control_holder` | The client that holds control, by its address as the robot sees it. | `"ip:port"`, or `None` |
 | `force_confirm` | A forced takeover needs a button press at the control box. | true / false |
 | `force_confirm_pending` | A forced takeover is waiting for that button press now. | true / false |
 | `mode` | The robot's mode. | `BOOTING`, `IDLE`, `ACTIVE_ERROR`, `HOMING`, `JOG`, `RTI`, `SOFT_RTI`, `EXEC`, `HAND_GUIDING`, `IMPEDANCE`, `SAFETY_STOP`, `FLASHING` |
 | `state` | Whether the robot is enabled. | `ENABLED`, `DISABLED` |
 | `homed` | The arm is homed. | true / false |
+| `rti_alive` | The control loop runs. False once it has not ticked for 0.5 s: the other fields are then its last values, not live ones. | true / false |
+| `homing_question` | Homing's open question: each joint that homed off where this arm's joint always homes, with how far. Homing holds the arm until `accept_homing_reference()` or a stop. | `{"J6": 2.42}`, deg; or `None` |
+| `motion_settings` | The session motion settings every queued move starts from, as `get_motion_settings()` returns them: `speed` and `blend` (percent), `profile`, `ik_solver`, `completion_policy`. | as named in each key |
 | `err` | An error is latched (warnings do not count). | 1 / 0 |
 | `errors` | Every latched error and warning, by key, such as `"J3:WATCHDOG"`. | list of text |
 | `error_details` | Each latched key with its `key`, `number`, `title`, `level` and `since`. | list; `since` in seconds since 1970 |
@@ -35,6 +38,7 @@ The robot sends its status to every connected client whenever a field changes, c
 | `exec_completion_policy` | When a move counts as complete. | `"commanded"`, `"settled"`, `"strict"` |
 | `recipe` | The active telemetry recipe. | text |
 | `recipes` | The recipe files on the robot. | list of text |
+| `telemetry` | How the robot sends its packets: `format` (`"binary"` or `"text"`), `destination` (the UDP telemetry's IPv4 address; `"255.255.255.255"` for broadcast), `port` (the UDP telemetry's port, 30003), `tcp_port` (the recorder link's TCP port, 30004), `tcp_peer` (the program on the recorder link, `"ip:port"`, or `""`), `tcp_drops` (recorder links closed because the program stopped reading, since the control loop started). See [Telemetry stream](../03-tcp-ip/monitoring.md). | `{}` until the control loop has started |
 | `gravity_comp` | Gravity compensation is on. | true / false |
 | `friction_comp` | Friction compensation in freedrive is on. | true / false |
 | `inertia_comp` | The inertia feedforward is on. | true / false |
@@ -47,6 +51,7 @@ The robot sends its status to every connected client whenever a field changes, c
 | `joint_test` | The last joint test: `joint` (from 1), `state` (`idle`, `running`, `done`, `fell_behind`, `stopped`), `amplitude_deg`, `moved_deg`, `max_error_deg`, `peak_current_ma`, `end_error_deg`, `seq`. | deg, mA |
 | `tick_s` | The control loop's period. | s (0.004 on PAR6) |
 | `payload` | The declared payload: `mass` and `com` (centre of mass `[x, y, z]` in the tool frame). | kg, m |
+| `gripper` | The CAN gripper: `mode` (`"motor"`, `"firmware"`, `"unknown"`), `calibrated`, `position` (0 open to 255 closed), `code` (0 moving, 1 an object stopped the jaws while closing, 2 while opening, 3 at the target), `changing` (the gripper is being changed), `answering` (its drive answers), `tool_id` (the fitted drive's tool id, `None` while unknown), `proposed` (the gripper files that declare that tool id) and `apply_failed` (applying a gripper change failed). | `None` without a CAN gripper |
 | `executing_seq` | The queued command being executed, by its queue number. | whole number |
 | `completed_seq` | The last completed queued command. | whole number |
 | `queue_depth` | Queued commands not yet taken up. | whole number |
@@ -60,8 +65,9 @@ The robot sends its status to every connected client whenever a field changes, c
 
 ## get_status()
 
-`get_status()` asks the robot and returns `mode`, `state`, `homed`, `runtime_version`, `protocols`, `exec_paused`,
-`exec_settling`, `exec_stopping` and `exec_completion_policy` as above, and:
+`get_status()` asks the robot and returns `mode`, `state`, `homed`, `rti_alive`, `homing_question`,
+`motion_settings`, `runtime_version`, `protocols`, `exec_paused`, `exec_settling`, `exec_stopping` and
+`exec_completion_policy` as above, and:
 
 | Field | Meaning | Unit or values |
 |---|---|---|
@@ -89,11 +95,19 @@ The robot sends its status to every connected client whenever a field changes, c
 | executor | `heartbeat` | STALE: no heartbeat |
 | self-collision worker | `heartbeat`, `slowest_cycle_ms` | STALE: no heartbeat; WARN: a cycle over 10 ms |
 | recorder | `last_pass_s_ago`, `rows_written` | STALE: no pass for 1 s |
-| processes | each process's `pid N` or `missing` | ERROR: one missing |
+| processes | `pid N` or `missing` for each of `RTI`, `executor`, `dashboard`, `supervisor`, `self-collision worker`, `recorder` and `camera server` | ERROR: one missing, or one the supervisor finds running but not responding |
 | disk | `free_mb`, `total_mb` | ERROR: under 200 MB free; WARN: under 500 MB |
 | memory | `used_pct`, `available_mb` | ERROR: over 95 %; WARN: over 85 % |
 | CPU temperature | `celsius` | ERROR: over 80 °C; WARN: over 70 °C or unreadable |
 | clock | `ntp_synced`, `rtc`, `utc` | WARN: neither network time nor a battery clock |
+
+A program is not responding when the supervisor's hang check finds its working loop has not moved for its limit, or
+not once within its start limit after it started. The limits: RTI 2 s (start 180 s), executor 10 s (60 s),
+self-collision worker 5 s (60 s), recorder 30 s (60 s; judged only while the control loop runs), dashboard 30 s
+(120 s), camera server 10 s (60 s). While it lasts, the errors list carries the warning
+`PROCESS_HUNG_WARNING` (8004) under the program's key: `P_EXECUTOR`, `P_SELF_COLLISION`, `P_RECORDER`, `P_DASHBOARD`
+or `P_CAMERA`, such as `P_CAMERA:PROCESS_HUNG_WARNING`. The warning goes when the program works again; nothing is
+restarted, and nothing stops the arm.
 
 ## get_hardware()
 
@@ -117,7 +131,7 @@ The robot sends its status to every connected client whenever a field changes, c
 - **`runtime`**: `version`, `branch`, `commit`.
 - **`python`**, and **`os`**: `name`, `kernel`, `realtime`.
 - **`description_package`**: `version`, `path`, `min`, `ok`.
-- **`protocols`**: `commands`, `rti`, `telemetry`.
+- **`protocols`**: `commands`, `rti`, `telemetry`, `camera`.
 - **`hardware`**: `robot`, `revision`, `driver_types`, `gripper`, `gripper_revision`, `gripper_driver_type`,
   `description_package_min`.
 - **`drives`**, one per joint: `joint` (from 1), `can_id`, `firmware`, `hardware`, `serial`, `batch`, `driver_type`,
