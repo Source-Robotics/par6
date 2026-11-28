@@ -18,12 +18,12 @@
 # (test F6): when runtime.tag changes, check every runtime issue against the new release, then change it here.
 
 components:
-  runtime: {name: Runtime (the control box's software), version: "4.0.1"}
+  runtime: {name: Runtime (the control box's software), version: "4.1.0"}
   control_box_pcb: {name: Control box mainboard, version: "PCB v1"}
   beta_mainboard: {name: Control box mainboard of the beta batch, version: "the beta boards"}
 
 issues:
-  # RCB-Runtime v4.0.1 (re-checked 2026-11-28; recorded on v1.1.1), README.md: "Quick Install", NOT PROPERLY TESTED YET.
+  # RCB-Runtime v4.1.0 (re-checked 2026-11-28; recorded on v1.1.1), README.md: "Quick Install", NOT PROPERLY TESTED YET.
   - id: KI-1
     component: runtime
     summary: The installation has not been repeated on a clean machine. It is written from how the reference robot
@@ -35,7 +35,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v4.0.1 (re-checked 2026-11-28; recorded on v1.1.1), README.md "Python 3.11, not 3.12"; scripts/install.sh (PYTHON_BIN, the >= 3.11 gate).
+  # RCB-Runtime v4.1.0 (re-checked 2026-11-28; recorded on v1.1.1), README.md "Python 3.11, not 3.12"; scripts/install.sh (PYTHON_BIN, the >= 3.11 gate).
   - id: KI-2
     component: runtime
     summary: "`scripts/install.sh` builds its environment with whatever `python3` is and accepts Python 3.12, Ubuntu
@@ -47,7 +47,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v4.0.1 (re-checked 2026-11-28; recorded on v1.1.1), README.md "Device permissions and sudo"; scripts/check_system.py (required=False).
+  # RCB-Runtime v4.1.0 (re-checked 2026-11-28; recorded on v1.1.1), README.md "Device permissions and sudo"; scripts/check_system.py (required=False).
   - id: KI-3
     component: runtime
     summary: "`scripts/check_system.py`, which the installer runs, reports missing rights to the UART, the I2C device
@@ -60,7 +60,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v4.0.1 (re-checked 2026-11-28; recorded on v1.1.1), README.md "Security Model".
+  # RCB-Runtime v4.1.0 (re-checked 2026-11-28; recorded on v1.1.1), README.md "Security Model".
   - id: KI-4
     component: runtime
     summary: No authentication. The command port (29000) and the real-time port (30001) check only the sender's IP
@@ -75,7 +75,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v4.0.1 (re-checked 2026-11-28; recorded on v1.1.1), CHANGELOG.md 0.9.0 "Known limitations" and README.md "Hardware versions"; hardware/control_box.py;
+  # RCB-Runtime v4.1.0 (re-checked 2026-11-28; recorded on v1.1.1), CHANGELOG.md 0.9.0 "Known limitations" and README.md "Hardware versions"; hardware/control_box.py;
   # config/system.xml.
   - id: KI-5
     component: runtime
@@ -87,7 +87,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v4.0.1 (re-checked 2026-11-28; recorded on v1.1.1), hardware/control_box.py (PCB_CAPABILITIES), hardware/gpio_handler.py, docs/pin_map.md.
+  # RCB-Runtime v4.1.0 (re-checked 2026-11-28; recorded on v1.1.1), hardware/control_box.py (PCB_CAPABILITIES), hardware/gpio_handler.py, docs/pin_map.md.
   - id: KI-6
     component: control_box_pcb
     summary: E-stop channel 2 (terminals E1 and E3) always reads pressed, a fault in the board's layout. The runtime
