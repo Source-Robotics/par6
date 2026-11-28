@@ -17810,20 +17810,27 @@ LeRobot's program, when:</p>
 <h2 id="disconnecting">Disconnecting<a class="headerlink" href="#disconnecting" title="Permanent link">&para;</a></h2>
 <p>When LeRobot disconnects the robot, the plugin:</p>
 <ol>
-<li>Ends the stream (<a href="../../../programming/commands/real-time-interface/rti_disconnect/"><code>rti_disconnect</code></a>): the robot
-   unpairs and switches to IDLE mode at once. The arm stays enabled; the plugin never disables it, because J2 and J3
-   would sink. With gravity compensation on, as at every start, the arm is then in freedrive: it holds itself up
-   against gravity and can be moved by hand. With gravity compensation off, every joint holds still.</li>
+<li>Stops the keep-alive and releases the stream
+   (<a href="../../../programming/commands/real-time-interface/rti_release/"><code>rti_release</code></a>): the robot brakes the arm to rest
+   within its real-time limits and holds it there. From the arm's top real-time speeds this takes at most about
+   0.15 s; from the default cap of 30 deg/s, about 0.05 s.</li>
+<li>Waits 0.5 s, then ends the stream
+   (<a href="../../../programming/commands/real-time-interface/rti_disconnect/"><code>rti_disconnect</code></a>): the robot unpairs and
+   switches to IDLE mode. The arm stays enabled; the plugin never disables it, because J2 and J3 would sink. With
+   gravity compensation on, as at every start, the arm is then in freedrive: it holds itself up against gravity and
+   can be moved by hand. With gravity compensation off, every joint holds still.</li>
 <li>Closes the real-time link and the camera.</li>
 <li>Puts the old recipe back.</li>
 <li>Disconnects, which frees control of the robot.</li>
 </ol>
-<p>It never raises: a step that fails is logged as a warning, and the next steps still run.</p>
+<p>It never raises: a step that fails is logged as a warning, and the next steps still run. When the robot refuses the
+release (the stream was lost already, or it never started), the plugin ends the stream without waiting.</p>
 <div class="admonition warning">
-<p class="admonition-title">A disconnect does not brake</p>
-<p>The switch to IDLE mode does not brake the arm. If the arm is still moving at that moment, for example walking
-to a far target under the cap, it coasts in freedrive until friction stops it, or, with gravity compensation off,
-stops as hard as the drives can.</p>
+<p class="admonition-title">The plugin of runtime 4.0.0 does not brake</p>
+<p>The plugin released with runtime 4.0.0 ends the stream with <code>rti_disconnect</code> alone, which switches to IDLE mode
+without braking: an arm still moving at that moment, for example walking to a far target under the cap, coasts
+in freedrive until friction stops it, or, with gravity compensation off, stops as hard as the drives can. Use the
+plugin of runtime 4.0.1 or newer.</p>
 </div>
 <h2 id="the-first-run">The first run on the arm<a class="headerlink" href="#the-first-run" title="Permanent link">&para;</a></h2>
 <ol>
@@ -17841,8 +17848,8 @@ hand moves much faster than a low cap: its joints can peak at 65 to 255 deg/s. T
 joint runs at the cap, stops and reverses abruptly, and the slow parts keep the hand's small back-and-forth. The arm
 looks jerky, and the robot may log <code>COMMAND_JUMP_WARNING</code>, a warning only. That is the episode played through the cap,
 not a fault: a smooth motion sent through the plugin runs smoothly. For the same reason the arm falls behind the
-episode. When the replay ends, LeRobot disconnects, and that ends the walk wherever the arm is
-(<a href="#disconnecting">A disconnect does not brake</a>).</p>
+episode. When the replay ends, LeRobot disconnects, and the plugin brakes the arm to rest wherever it
+is (<a href="#disconnecting">Disconnecting</a>).</p>
 <h2 id="windows">Windows<a class="headerlink" href="#windows" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The firewall.</strong> Over UDP the robot sends its state packets to the PC's UDP port 30002. Allow Python through

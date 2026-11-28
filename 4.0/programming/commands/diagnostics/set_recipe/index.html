@@ -17374,7 +17374,7 @@
 <div class="cmd-facts">
 <p><span class="fact q">Runs at once</span> <span class="fact">Any mode</span> <span class="fact">Takes control</span></p>
 </div>
-<p>Choose the telemetry recipe that the robot's data streams carry. A recipe is a file in the robot's <code>data_recipe/</code> folder that names the values sent every control tick, both in the telemetry the robot broadcasts on UDP port 30003 and in the state packets of a real-time stream. The robot switches on its next tick. The status field <code>recipe</code> names the recipe in use, and <code>recipes</code> lists the recipe files on the robot.</p>
+<p>Choose the telemetry recipe that the robot's data streams carry. A recipe is a file in the robot's <code>data_recipe/</code> folder that names the values sent every control tick: in the robot's UDP telemetry (port 30003, sent where <a href="../set_telemetry_destination/"><code>set_telemetry_destination()</code></a> says), on its recorder link (TCP port 30004), and in the state packets of a real-time stream. The robot switches on its next tick. The status field <code>recipe</code> names the recipe in use, and <code>recipes</code> lists the recipe files on the robot.</p>
 <h2 id="syntax">Syntax<a class="headerlink" href="#syntax" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">robot</span><span class="o">.</span><span class="n">set_recipe</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
 </span></code></pre></div>
@@ -17393,7 +17393,7 @@
 <td><code>name</code></td>
 <td><code>str</code></td>
 <td><em>required</em></td>
-<td>The recipe. The robot ships <code>"standard"</code> (joint positions and speeds, the drives' errors, the tool centre point's pose, the tick, the mode, the loop period and the real-time link), <code>"minimal"</code> (joint positions and the tick), <code>"commanded"</code> (measured, commanded and target positions), <code>"diagnostics"</code> (the real-time link's quality, the loop's timing, errors and external torques), <code>"full"</code>, and <code>"tracking"</code>, <code>"can_gaps"</code>, <code>"external_test"</code>, <code>"friction_id"</code>, <code>"haptic_wall"</code> and <code>"monitor_baseline"</code> for the robot's own tests. A recipe file added while the robot software runs needs <a href="../reload_recipes/"><code>reload_recipes()</code></a> first.</td>
+<td>The recipe. The robot ships <code>"standard"</code> (joint positions and speeds, the drives' errors, the tool centre point's pose, the tick, the mode, the loop period and the real-time link), <code>"minimal"</code> (joint positions and the tick), <code>"commanded"</code> (measured, commanded and target positions), <code>"diagnostics"</code> (the real-time link's quality, the loop's timing, errors and external torques), <code>"record"</code> (every value the robot has each tick but the drives' gains, for recording training data), <code>"full"</code>, and <code>"tracking"</code>, <code>"can_gaps"</code>, <code>"external_test"</code>, <code>"friction_id"</code>, <code>"haptic_wall"</code> and <code>"monitor_baseline"</code> for the robot's own tests. A recipe file added while the robot software runs needs <a href="../reload_recipes/"><code>reload_recipes()</code></a> first.</td>
 </tr>
 </tbody>
 </table>
@@ -17439,7 +17439,7 @@ message lists the recipes <abbr title="Real-Time Interface">RTI</abbr> knows).</
 </span></code></pre></div>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <div class="seealso">
-<p><a href="../reload_recipes/"><code>reload_recipes</code></a> <a href="../../real-time-interface/rti_set_state_rate/"><code>rti_set_state_rate</code></a> <a href="../../real-time-interface/rti_connect/"><code>rti_connect</code></a></p>
+<p><a href="../set_telemetry_destination/"><code>set_telemetry_destination</code></a> <a href="../reload_recipes/"><code>reload_recipes</code></a> <a href="../../real-time-interface/rti_set_state_rate/"><code>rti_set_state_rate</code></a> <a href="../../real-time-interface/rti_connect/"><code>rti_connect</code></a></p>
 </div>
 
 
