@@ -14,7 +14,7 @@ docs_version: "4.0"
 # release notes, the error and event codes, the telemetry tags. Its MAJOR.MINOR must be docs_version.
 runtime:
   repository: https://github.com/Source-Robotics/RCB-Runtime
-  tag: v4.0.0
+  tag: v4.0.1
 
 # The operating system image of the control box's Raspberry Pi 5: the one the runtime release is tested on (the
 # runtime's README, "OS image", and the OS image column of the compatibility table; tools/test_tools.py checks that

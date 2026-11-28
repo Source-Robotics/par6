@@ -188,20 +188,27 @@ LeRobot's program, when:
 
 When LeRobot disconnects the robot, the plugin:
 
-1. Ends the stream ([`rti_disconnect`](../../programming/commands/real-time-interface/rti_disconnect.md)): the robot
-   unpairs and switches to IDLE mode at once. The arm stays enabled; the plugin never disables it, because J2 and J3
-   would sink. With gravity compensation on, as at every start, the arm is then in freedrive: it holds itself up
-   against gravity and can be moved by hand. With gravity compensation off, every joint holds still.
-2. Closes the real-time link and the camera.
-3. Puts the old recipe back.
-4. Disconnects, which frees control of the robot.
+1. Stops the keep-alive and releases the stream
+   ([`rti_release`](../../programming/commands/real-time-interface/rti_release.md)): the robot brakes the arm to rest
+   within its real-time limits and holds it there. From the arm's top real-time speeds this takes at most about
+   0.15 s; from the default cap of 30 deg/s, about 0.05 s.
+2. Waits 0.5 s, then ends the stream
+   ([`rti_disconnect`](../../programming/commands/real-time-interface/rti_disconnect.md)): the robot unpairs and
+   switches to IDLE mode. The arm stays enabled; the plugin never disables it, because J2 and J3 would sink. With
+   gravity compensation on, as at every start, the arm is then in freedrive: it holds itself up against gravity and
+   can be moved by hand. With gravity compensation off, every joint holds still.
+3. Closes the real-time link and the camera.
+4. Puts the old recipe back.
+5. Disconnects, which frees control of the robot.
 
-It never raises: a step that fails is logged as a warning, and the next steps still run.
+It never raises: a step that fails is logged as a warning, and the next steps still run. When the robot refuses the
+release (the stream was lost already, or it never started), the plugin ends the stream without waiting.
 
-!!! warning "A disconnect does not brake"
-    The switch to IDLE mode does not brake the arm. If the arm is still moving at that moment, for example walking
-    to a far target under the cap, it coasts in freedrive until friction stops it, or, with gravity compensation off,
-    stops as hard as the drives can.
+!!! warning "The plugin of runtime 4.0.0 does not brake"
+    The plugin released with runtime 4.0.0 ends the stream with `rti_disconnect` alone, which switches to IDLE mode
+    without braking: an arm still moving at that moment, for example walking to a far target under the cap, coasts
+    in freedrive until friction stops it, or, with gravity compensation off, stops as hard as the drives can. Use the
+    plugin of runtime 4.0.1 or newer.
 
 ## The first run on the arm { #the-first-run }
 
@@ -222,8 +229,8 @@ hand moves much faster than a low cap: its joints can peak at 65 to 255 deg/s. T
 joint runs at the cap, stops and reverses abruptly, and the slow parts keep the hand's small back-and-forth. The arm
 looks jerky, and the robot may log `COMMAND_JUMP_WARNING`, a warning only. That is the episode played through the cap,
 not a fault: a smooth motion sent through the plugin runs smoothly. For the same reason the arm falls behind the
-episode. When the replay ends, LeRobot disconnects, and that ends the walk wherever the arm is
-([A disconnect does not brake](#disconnecting)).
+episode. When the replay ends, LeRobot disconnects, and the plugin brakes the arm to rest wherever it
+is ([Disconnecting](#disconnecting)).
 
 ## Windows { #windows }
 
