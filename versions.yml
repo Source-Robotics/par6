@@ -8,13 +8,13 @@
 
 # The documentation version: the runtime's MAJOR.MINOR these pages describe. The publishing workflow publishes the
 # site under this name (the version selector in the header) and points "latest" at it.
-docs_version: "4.0"
+docs_version: "4.1"
 
 # The runtime release the generated pages come from (tools/sync_runtime.py): the compatibility table, the runtime
 # release notes, the error and event codes, the telemetry tags. Its MAJOR.MINOR must be docs_version.
 runtime:
   repository: https://github.com/Source-Robotics/RCB-Runtime
-  tag: v4.0.1
+  tag: v4.1.0
 
 # The operating system image of the control box's Raspberry Pi 5: the one the runtime release is tested on (the
 # runtime's README, "OS image", and the OS image column of the compatibility table; tools/test_tools.py checks that

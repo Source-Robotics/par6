@@ -360,6 +360,7 @@ nav:
               - Power on, power off: rcb/07-operating/power-on-off.md
               - Front panel menu: rcb/07-operating/front-panel-menu.md
               - Services and restarts: rcb/07-operating/processes.md
+              - Changing arms: rcb/07-operating/changing-arms.md
               - Logs and the support bundle: rcb/07-operating/logs.md
               - Recordings: rcb/07-operating/recordings.md
               - Drive firmware updates: rcb/07-operating/firmware-update.md
