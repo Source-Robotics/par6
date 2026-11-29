@@ -18,7 +18,7 @@
 # (test F6): when runtime.tag changes, check every runtime issue against the new release, then change it here.
 
 components:
-  runtime: {name: Runtime (the control box's software), version: "4.1.0"}
+  runtime: {name: Runtime (the control box's software), version: "4.2.0"}
   control_box_pcb: {name: Control box mainboard, version: "PCB v1"}
   beta_mainboard: {name: Control box mainboard of the beta batch, version: "the beta boards"}
 

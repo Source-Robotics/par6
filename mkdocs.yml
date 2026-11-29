@@ -506,6 +506,7 @@ nav:
               - holds_control: programming/commands/robot-control/holds_control.md
               - set_force_confirm: programming/commands/robot-control/set_force_confirm.md
               - accept_homing_reference: programming/commands/robot-control/accept_homing_reference.md
+              - apply_mastering: programming/commands/robot-control/apply_mastering.md
           - Waiting:
               - programming/commands/waiting/index.md
               - wait_idle: programming/commands/waiting/wait_idle.md
@@ -583,6 +584,7 @@ nav:
               - get_joint_walls: programming/commands/safety-and-dynamics/get_joint_walls.md
               - set_joint_wall: programming/commands/safety-and-dynamics/set_joint_wall.md
               - save_joint_walls: programming/commands/safety-and-dynamics/save_joint_walls.md
+              - suspend_joint_wall: programming/commands/safety-and-dynamics/suspend_joint_wall.md
           - Real-time interface:
               - programming/commands/real-time-interface/index.md
               - RTIClient: programming/commands/real-time-interface/RTIClient.md

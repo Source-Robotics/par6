@@ -4,6 +4,12 @@
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],
+    "apply_mastering": [
+      "BAD_ARGS",
+      "REJECTED",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "beep": [
       "BAD_ARGS",
       "RTI_NOT_RUNNING",
@@ -397,6 +403,11 @@
     "store_gripper_tool_id": [
       "BAD_ARGS",
       "NO_GRIPPER",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "suspend_joint_wall": [
+      "BAD_ARGS",
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],

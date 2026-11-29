@@ -48,6 +48,7 @@ The robot sends its status to every connected client whenever a field changes, c
 | `can_read_first` | The control loop reads the drives before it commands them (off while homing). | true / false |
 | `hall_check` | The Hall sensor check: `joint` (from 1; 0 = off), `pin` (0 / 1), `changes`, `edge_deg` (the angle at the last change to 0 and to 1). | deg |
 | `free_joint` | The joint that is free to turn by hand, from 1. | 0 = none |
+| `joint_wall_suspended` | The joint whose freedrive wall is switched off (`suspend_joint_wall()`), from 1. | 0 = none |
 | `joint_test` | The last joint test: `joint` (from 1), `state` (`idle`, `running`, `done`, `fell_behind`, `stopped`), `amplitude_deg`, `moved_deg`, `max_error_deg`, `peak_current_ma`, `end_error_deg`, `seq`. | deg, mA |
 | `tick_s` | The control loop's period. | s (0.004 on PAR6) |
 | `payload` | The declared payload: `mass` and `com` (centre of mass `[x, y, z]` in the tool frame). | kg, m |
