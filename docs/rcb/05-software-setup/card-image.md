@@ -69,11 +69,11 @@ We write cards with Raspberry Pi Imager. It reads the packed image directly, wri
 
     On a cable straight to your computer, the address starts with `169.254`. The box and the computer each give
     themselves one when no router answers, which takes about a minute.
-6. On your computer, open the dashboard in a browser: `http://<address>:8081`, with the address from the front panel.
+6. On your computer, open the dashboard in a browser: `http://<address>`, with the address from the front panel.
 
     The box also has a name on the network: `par6-` and the last four characters of the Raspberry Pi's serial number.
-    When your computer finds names on the local network, `http://par6-xxxx.local:8081` opens the dashboard too. The
-    front panel's **Network** info page shows the name as **Host**.
+    `http://par6-xxxx.local` opens the dashboard too, without the address. The front panel's **Network** info page
+    shows the name as **Host**. You can give the box a name of your own ([part 6](#6-the-boxs-name)).
 
 7. Open the **System Info** tab.
 
@@ -85,16 +85,19 @@ We write cards with Raspberry Pi Imager. It reads the packed image directly, wri
 
     If the dashboard does not open, check that your computer is on the same network as the box. The address on the
     front panel is the one to use. On a cable straight to your computer, wait a minute and try
-    `http://par6-xxxx.local:8081`.
+    `http://par6-xxxx.local`.
 
 ??? info "What the box has after the first start"
     - The user **robot**, with the factory password `boxsetup`. It is the user for SSH and for `sudo`.
     - SSH on, with password login.
     - The runtime in `/home/robot/Desktop/RCB-Runtime`, started as a service at boot.
+    - The dashboard on the normal web port 80 and on port 8081: `http://<address>` and `http://<address>:8081` both
+      open it.
     - Ethernet that takes its address from a router (DHCP), or gives itself one (`169.254.x.x`) when no router
-      answers. A fixed address can be set in the dashboard ([part 6](#6-a-fixed-ethernet-address)).
+      answers. A fixed address can be set in the dashboard ([part 7](#7-a-fixed-ethernet-address)).
     - Wi-Fi only as the box's own hotspot, off until it is switched on. The box does not join other Wi-Fi networks.
-    - The name `par6-xxxx`, set once at the first start.
+    - The name `par6-xxxx`, set once at the first start. It can be changed in the dashboard
+      ([part 6](#6-the-boxs-name)).
 
     The box needs no boot configuration or installation by hand: the image has done
     [Step 2](step-2-boot-configuration.md) to [Step 4](step-4-service.md), without a list of computers that may send
@@ -121,7 +124,7 @@ second selects.
     ![The front panel's Wi-Fi page: the network's name, its password and the dashboard's address](../../assets/rcb/panel-info-wifi.png){ width="384" }
 
 5. On the phone or the laptop, join the Wi-Fi network with that name and password.
-6. Open `http://10.42.0.1:8081` in its browser.
+6. Open `http://10.42.0.1` in its browser.
 
 !!! success "Check"
     The dashboard opens. The phone may say that the network has no internet: that is right, the hotspot only reaches
@@ -176,31 +179,75 @@ a screen and a keyboard on the box, or by writing the card again.
 !!! success "Check"
     The red banner is gone. Log in with the new password from your computer: `ssh robot@<address>`.
 
-## 6. A fixed Ethernet address
+## 6. The box's name
+
+Computers and phones find the box by its name, without its address: `http://par6-xxxx.local`. The box's Wi-Fi hotspot
+has the same name. Windows 10 and 11, macOS, iPhones, Linux and most Android phones find `.local` names. On a phone
+that does not, use the address.
+
+Each box on a network needs its own name. With several boxes on one network, give each one a name that says which
+robot it is, such as `par6-lab`:
+
+1. Open the dashboard and its **System Info** tab.
+2. On the **Network** card, press **Change…** next to **Box name**.
+3. Type the new name: lowercase letters `a` to `z`, digits and hyphens, at most 32 characters. It may not start or
+   end with a hyphen.
+4. Press **Rename**.
+
+    ![The dialog that renames the box](../../assets/rcb/dashboard-network-rename-dialog.png){ width="480" }
+
+!!! success "Check"
+    `http://<new name>.local` opens the dashboard. The front panel's **Network** info page shows the new name as
+    **Host**.
+
+The address does not change, and the name stays after a restart and after an update. A page opened by the old name
+stops: open the new one. Phones and laptops on the hotspot have to join it again under the new name.
+
+If two boxes on one network have the same name anyway, the second one adds `-2` to its name by itself and is found as
+`<name>-2.local`.
+
+## 7. A fixed Ethernet address
 
 The box's address is automatic: a router gives it one, or the box gives itself a `169.254.x.x` address when no router
 answers. A router can give a different address later. A fixed address is one you choose. The box keeps it, with a
 router or without.
 
-Set one when:
+With the box's name ([part 6](#6-the-boxs-name)), you often need no fixed address: the name finds the box whatever its
+address. Set a fixed address when:
 
 - a program, a PLC or a ROS setup has the robot's address written in it;
 - the robot and its PC are on their own switch, with no router, and you want addresses you know: for example the box
   `192.168.1.50` and the PC `192.168.1.10`;
 - the network's administrator gives each device its address.
 
-!!! tip "The same address every time, on a network with a router"
-    A reservation in the router does this without changing the box: the router then always gives the box the same
-    address. Look for "DHCP reservation" or "static lease" in the router's settings.
+!!! tip "The same address every time, on a network with a router: a reservation"
+    Keep the box automatic and, in the router's settings, reserve an address for the box's network card. The router
+    then always gives the box that address and never gives it to another device. The address is fixed in the router,
+    not in the box: when the box moves to another network, it simply gets that network's address there.
+
+    The router asks for the network card's ID, its MAC. The **Network** card shows it as **Network card**, such as
+    `88:a2:9e:51:1d:ab`. Look for "DHCP reservation", "static lease" or "address reservation" in the router's
+    settings.
 
 Choose the address before you start:
 
 - **The range:** the same as the other devices'. With the usual mask `255.255.255.0`, that means the same first three
   numbers.
-- **Free:** no other device may use it.
-- **Outside the router's pool:** if the network has a router, outside the range of addresses it hands out itself.
+- **Free:** no other device may use it. The box checks this before it tries the address: it refuses one that another
+  device answers on, and shows that device's network card ID.
+- **Outside the router's pool:** if the network has a router, outside the range of addresses it hands out itself. The
+  router does not know about a fixed address set in the box. If the address is inside its pool, the router can give
+  it to a phone or a laptop, for example while the box is switched off. The router's settings show the pool: look for
+  "DHCP range" or "address pool". It is often `.100` to `.199`, or `.2` to `.254`.
 - **Gateway and DNS:** the router's address. The box needs them only to reach the internet, such as for updates
   **From the internet**. With no router, leave both empty.
+
+??? info "The help on the Network card"
+    The **(?)** next to **Setting** on the **Network** card explains the same: automatic and fixed addresses, the
+    router's pool, another device on the address, and a reservation with this box's network card ID. The **(?)** next
+    to **Box name** explains the name.
+
+    ![The Network card's help on automatic and fixed addresses](../../assets/rcb/dashboard-network-help.png){ width="480" }
 
 1. Open the dashboard and its **System Info** tab.
 2. On the **Network** card, press **Set a fixed address…**.
@@ -209,9 +256,10 @@ Choose the address before you start:
 
     ![The dialog that sets a fixed Ethernet address](../../assets/rcb/dashboard-network-fixed-dialog.png){ width="480" }
 
-4. Press **Try it**. The box uses the new address at once. A dashboard opened at the old address stops answering.
-5. Within 2 minutes, open `http://<new address>:8081` and the **System Info** tab. If your computer is in another
-   range, give it an address in the new range first.
+4. Press **Try it**. The box first checks that no other device answers on the address, then uses it at once. A
+   dashboard opened at the old address stops answering.
+5. Within 2 minutes, open `http://<new address>` and the **System Info** tab. If your computer is in another range,
+   give it an address in the new range first.
 6. On the **Network** card, press **Keep**.
 
     ![The Network card while a fixed address is tried, with Keep and Undo now](../../assets/rcb/dashboard-network-trying.png){ width="760" }
@@ -227,12 +275,36 @@ Choose the address before you start:
 If nobody presses **Keep** within 2 minutes, the box goes back to the address it had. A restart within those 2 minutes
 does the same. A wrong address therefore cannot lock you out for longer than that.
 
+### If another device gets the address
+
+Two devices on one address both lose their connection on and off: the network sends that address's traffic sometimes
+to one, sometimes to the other. A router can give the box's fixed address to another device while the box is switched
+off.
+
+The box therefore checks again at each start. If another device answers on its fixed address, the box does not fight
+over it: for that start it takes an automatic address, and says so.
+
+- The **Network** card shows a red box with the other device's network card ID. **Setting** says that the fixed
+  address is not in use now.
+- The front panel's **Network** info page shows **Eth conflict**, and the automatic address as **IP**.
+
+![The Network card when another device has the box's fixed address, with Check again](../../assets/rcb/dashboard-network-conflict.png){ width="700" }
+
+![The front panel's Network page with Eth conflict](../../assets/rcb/panel-info-network-conflict.png){ width="384" }
+
+Open the dashboard at the automatic address from the front panel, or at `http://par6-xxxx.local`. Then:
+
+1. Give the other device another address, give the box another fixed address, or use a reservation in the router
+   instead (the tip above).
+2. Press **Check again** on the **Network** card. The box takes its fixed address back as soon as no other device
+   answers on it. The next start does the same.
+
 ### Back to an automatic address
 
 From the dashboard:
 
 1. On the **Network** card, press **Back to automatic…**, then **Try automatic**.
-2. Find the box's new address on the front panel's home screen (**IP**), or open `http://par6-xxxx.local:8081`.
+2. Find the box's new address on the front panel's home screen (**IP**), or open `http://par6-xxxx.local`.
 3. Open the **System Info** tab there, and press **Keep** on the **Network** card within 2 minutes.
 
 At the box, when the dashboard cannot be reached on the fixed address:
@@ -244,7 +316,7 @@ At the box, when the dashboard cannot be reached on the fixed address:
 
 3. Hold **B2** again to answer **YES**. The box is automatic again at once, with no 2-minute try.
 
-## 7. Next
+## 8. Next
 
 - Let your control PC send commands: [Step 5: Allowing your PC](step-5-network.md#allowing-your-pc). Log in with
   `ssh robot@<address>` and run the commands in `/home/robot/Desktop/RCB-Runtime`.
