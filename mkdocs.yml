@@ -341,6 +341,7 @@ nav:
               - Cabling to the arm: rcb/04-installing/connecting-the-arm.md
           - 5. Software setup:
               - rcb/05-software-setup/index.md
+              - The card image: rcb/05-software-setup/card-image.md
               - "Step 1: The operating system image": rcb/05-software-setup/step-1-os-image.md
               - "Step 2: Boot configuration": rcb/05-software-setup/step-2-boot-configuration.md
               - "Step 3: Installing the runtime": rcb/05-software-setup/step-3-install.md
@@ -348,6 +349,7 @@ nav:
               - "Step 5: Network": rcb/05-software-setup/step-5-network.md
               - "Step 6: System check": rcb/05-software-setup/step-6-system-check.md
               - Updates: rcb/05-software-setup/updating.md
+              - Save and restore: rcb/05-software-setup/save-restore.md
           - 6. Configuration:
               - rcb/06-configuring/index.md
               - Selecting the robot, tool and cell: rcb/06-configuring/robot-tool-cell.md
