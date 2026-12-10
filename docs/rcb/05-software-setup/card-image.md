@@ -6,14 +6,17 @@ change its login password. You end with the dashboard open on your computer.
 
 ## 1. What you need
 
-- **A microSD card of 16 GB or more.** Writing the image erases everything on it.
+- **A microSD card of 32 GB or more** is recommended. Writing the image erases everything on it.
 - **A computer with a card reader**, with Windows, macOS or Linux.
 - **An Ethernet cable** from the box to the robot's network. The network needs a router that gives out addresses
   (DHCP). It does not need the internet. Which network the robot belongs on: [Step 5: Network](step-5-network.md).
 
-??? info "Why 16 GB"
+??? info "Why 32 GB"
     The system uses about 4 GB of the card. An update needs 3 GB free while it installs: the new release and its
     Python environment sit next to the old ones. The updater refuses an update with less than 3 GB free.
+
+    The card also fills over time. The box keeps the runtime from before the last update, each update's report, its
+    last three saves and its logs. A 32 GB card leaves room for all of them.
 
 ## 2. Writing the card
 
