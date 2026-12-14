@@ -30,10 +30,13 @@ We write cards with Raspberry Pi Imager. It reads the packed image directly, wri
    the file that ends in `.img.zst`. Do not unpack it.
 2. Install Raspberry Pi Imager from [raspberrypi.com/software](https://www.raspberrypi.com/software/) and open it.
 3. Put the microSD card into the card reader.
-4. Under **Device**, choose **Raspberry Pi 5**.
-5. Under **Operating system**, scroll to the bottom of the list and choose **Use custom**.
+4. Under **Device**, choose **Raspberry Pi 5**, then press **Next**.
 
-    ![Picture needed: Raspberry Pi Imager's operating system list, with Use custom at the bottom](../../assets/placeholder.svg){ width="560" }
+    ![Raspberry Pi Imager's device list with Raspberry Pi 5 selected](../../assets/rcb/imager-device-raspberry-pi-5.png){ width="560" }
+
+5. Under **OS**, scroll to the bottom of the list and choose **Use custom**.
+
+    ![Raspberry Pi Imager's operating system list, with Use custom at the bottom](../../assets/rcb/imager-os-use-custom.png){ width="560" }
 
 6. Pick the `.img.zst` file you downloaded.
 7. Under **Storage**, choose the microSD card. Check its size: the wrong drive would be erased.
