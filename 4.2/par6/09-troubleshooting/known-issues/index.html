@@ -17446,6 +17446,12 @@ Which versions work together is in <a href="../../../support/versions/">Versions
 <td>Set <code>&lt;pcb_version&gt;</code> to the version on the board's label.</td>
 <td><a href="../../../rcb/02-safety/emergency-stop/#pcb-version">The board's version</a></td>
 </tr>
+<tr>
+<td>KI-8</td>
+<td>The robot can take down the 2.4 GHz Wi-Fi of the network it is connected to. As shipped, it sends its UDP telemetry to every device, 250 packets a second. A Wi-Fi router repeats each packet at its slowest rate, and devices can lose their connection for as long as the robot is on.</td>
+<td>In <code>config/system.xml</code>, set <code>&lt;telemetry format="binary" destination="127.0.0.1"/&gt;</code>: the packets then stay on the robot. If a PC reads the UDP telemetry, write that PC's IPv4 address instead. Park the arm, restart with <code>sudo systemctl restart autorun.service</code>, then home the arm again.</td>
+<td><a href="../../../programming/03-tcp-ip/monitoring/#the-udp-telemetry">The UDP telemetry</a></td>
+</tr>
 </tbody>
 </table>
 <h3 id="control-box-mainboard">Control box mainboard<a class="headerlink" href="#control-box-mainboard" title="Permanent link">&para;</a></h3>
