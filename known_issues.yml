@@ -87,6 +87,20 @@ issues:
     status: open
     since: 2026-11-04
 
+  # RCB-Runtime v4.2.0, config/system.xml (<telemetry destination="broadcast"/>), config/networking.py; seen 2026-12-03.
+  - id: KI-8
+    component: runtime
+    summary: The robot can take down the 2.4 GHz Wi-Fi of the network it is connected to. As shipped, it sends its UDP
+      telemetry to every device, 250 packets a second. A Wi-Fi router repeats each packet at its slowest rate, and
+      devices can lose their connection for as long as the robot is on.
+    workaround: "In `config/system.xml`, set `<telemetry format=\"binary\" destination=\"127.0.0.1\"/>`: the packets then
+      stay on the robot. If a PC reads the UDP telemetry, write that PC's IPv4 address instead. Park the arm, restart
+      with `sudo systemctl restart autorun.service`, then home the arm again."
+    page: programming/03-tcp-ip/monitoring.md#the-udp-telemetry
+    title: The UDP telemetry
+    status: open
+    since: 2026-12-03
+
   # RCB-Runtime v4.1.0 (re-checked 2026-11-28; recorded on v1.1.1), hardware/control_box.py (PCB_CAPABILITIES), hardware/gpio_handler.py, docs/pin_map.md.
   - id: KI-6
     component: control_box_pcb
