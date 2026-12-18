@@ -23,38 +23,60 @@ from the control loop, in every mode, from its start; while it does not run, not
 
 ### The UDP telemetry
 
-The robot sends every tick's packet over UDP to port 30003 of its **telemetry destination**:
+The robot sends every tick's packet over UDP to port 30003 of its **telemetry destination**. As shipped, that is
+the robot itself (`127.0.0.1`): no packet leaves the robot until a program asks for them.
 
-- `broadcast` (the default): `255.255.255.255`, every device on the robot's network.
-- One PC's IPv4 address: only that PC. Broadcast at 250 packets a second burdens a Wi-Fi network; a single address
-  does not.
+**A program on a PC asks for the packets** with
+[`subscribe_telemetry()`](../commands/diagnostics/subscribe_telemetry.md). The robot then sends them to that PC, at
+the address the program's connection comes from, for as long as the program is connected:
 
-`config/system.xml` sets the start value, read each time the robot software starts:
+```python
+address = robot.subscribe_telemetry()      # the packets now come to this PC's UDP port 30003
+...
+robot.unsubscribe_telemetry()              # back to the destination the robot started with
+```
+
+- The packets follow the connection. After `unsubscribe_telemetry()`, a disconnect or a lost connection (the robot
+  notices within about 11 s), they go back to the destination the robot started with.
+- No control of the robot is needed, and no other device gets a packet.
+- One reader at a time: while another connected program has the packets, the call is refused (`REJECTED`) and the
+  message names that program. A second program reads [the recorder link](#the-recorder-link) instead.
+- [`TelemetryClient(robot_ip, transport="udp")`](#telemetryclient) and `tools/show_packets.py --udp` ask
+  by themselves when they connect, and give the packets back when they close.
+
+`config/system.xml` sets the destination the robot starts with, read each time the robot software starts:
 
 ```xml
-<telemetry format="binary" destination="broadcast"/>
+<telemetry format="binary" destination="127.0.0.1"/>
 ```
 
 | Attribute | Values | Default |
 |---|---|---|
 | `format` | `binary` or `text` (see [The two formats](#the-two-formats)) | `binary` |
-| `destination` | `broadcast`, or an IPv4 address such as `192.168.0.42` | `broadcast` |
+| `destination` | an IPv4 address such as `192.168.0.42`, or `broadcast` | `127.0.0.1` |
 
 A value the robot cannot use is replaced by its default, with a warning in the robot's log; a missing element or
 attribute gives the default. After editing the file, restart the robot software
 (`sudo systemctl restart autorun.service`, then home the arm again).
 
-[`set_telemetry_destination()`](../commands/diagnostics/set_telemetry_destination.md) changes the destination while
-the robot runs, until the robot software restarts:
+[`set_telemetry_destination()`](../commands/diagnostics/set_telemetry_destination.md), from the program that has
+control of the robot, sends the packets to any address until the robot software restarts. It ends a reader's
+subscription:
 
 ```python
 robot.set_telemetry_destination("192.168.0.42")    # only this PC
-robot.set_telemetry_destination("broadcast")       # every device on the network
 ```
 
 It takes an IPv4 address or `"broadcast"`; a host name, `0.0.0.0` or an IPv6 address is refused (`BAD_ARGS`). The
 port, 30003, is fixed. A UDP packet can be lost on the way, and when the robot's send buffer is full (a slow Wi-Fi
 link), that tick's packet is dropped rather than delayed.
+
+!!! warning "Broadcast can take a Wi-Fi network down"
+    `broadcast` (`255.255.255.255`) sends 250 packets a second to every device on the robot's network. A Wi-Fi router
+    repeats each of them at its slowest rate, which can fill a 2.4 GHz channel: the devices on that network lose
+    their connection for as long as the robot sends. Choose `broadcast` only on a wired network with no Wi-Fi on it.
+    The robot's log warns when the destination is `broadcast`, a subnet's broadcast address or a multicast group.
+    Up to runtime 4.2.0, `broadcast` was the default.
 
 ### The recorder link
 
@@ -313,9 +335,11 @@ with TelemetryClient("192.168.0.84") as tel:     # the recorder link: every tick
 | Argument | Default | Meaning |
 |---|---|---|
 | `robot_ip` | | The robot's address. Over UDP, packets from any other address are ignored. |
-| `transport` | `"tcp"` | `"tcp"`: connect to the robot's recorder link, every tick, none lost. `"udp"`: listen to the UDP telemetry on this PC; the robot's telemetry destination must be this PC or `broadcast`. Anything else raises `ValueError`. |
+| `transport` | `"tcp"` | `"tcp"`: connect to the robot's recorder link, every tick, none lost. `"udp"`: ask the robot for its UDP telemetry and listen to it on this PC (see `subscribe`). Anything else raises `ValueError`. |
 | `port` | `None` | The port: `None` is 30004 for TCP, 30003 for UDP. |
 | `timeout` | `5.0` | Seconds `connect()` waits for the robot (TCP). |
+| `subscribe` | `True` | UDP only. `True`: `connect()` asks the robot for the packets ([`subscribe_telemetry()`](../commands/diagnostics/subscribe_telemetry.md), over a command connection of the reader's own) and `close()` gives them back; while another program has them, `connect()` raises `CommandRejected`. `False`: only listen, for a robot whose telemetry destination is this PC already. |
+| `command_port` | `29000` | The robot's command port, used to ask for the packets. |
 
 | Method | What it does | Raises |
 |---|---|---|
@@ -345,7 +369,7 @@ python3 tools/show_packets.py 127.0.0.1 --raw                             # on t
 | Option | Default | Meaning |
 |---|---|---|
 | `robot` | | The robot's IP address (required). |
-| `--udp` | off | Listen to the UDP telemetry on this PC's port 30003 instead of connecting to the recorder link, TCP 30004. The robot's telemetry destination must be this PC or `broadcast`. |
+| `--udp` | off | Listen to the UDP telemetry on this PC's port 30003 instead of connecting to the recorder link, TCP 30004. The tool asks the robot for the packets when it starts and gives them back when it ends. |
 | `--tags TAGS` | every tag | The tags to show, separated by commas. |
 | `--every EVERY` | `1` | Seconds between the packets shown; the packets in between are read and skipped. |
 | `--count COUNT` | `0` | Stop after this many packets shown; `0` runs until Ctrl-C. |
@@ -376,7 +400,7 @@ robot sends a new status when a value in it changes, such as a recorder connecti
 | Key | Meaning | Values |
 |---|---|---|
 | `format` | The packet format in use. | `"binary"`, `"text"` |
-| `destination` | The UDP telemetry's destination. | an IPv4 address; `"255.255.255.255"` for broadcast |
+| `destination` | The UDP telemetry's destination. | an IPv4 address: `"127.0.0.1"` as shipped (the robot itself); `"255.255.255.255"` for broadcast |
 | `port` | The UDP telemetry's port. | `30003` |
 | `tcp_port` | The recorder link's TCP port. | `30004` |
 | `tcp_peer` | The program on the recorder link. | `"ip:port"`, or `""` when none |
@@ -387,7 +411,7 @@ print(robot.latest_status()["telemetry"])
 ```
 
 ```text
-{'format': 'binary', 'destination': '255.255.255.255', 'port': 30003, 'tcp_port': 30004, 'tcp_peer': '', 'tcp_drops': 0}
+{'format': 'binary', 'destination': '127.0.0.1', 'port': 30003, 'tcp_port': 30004, 'tcp_peer': '', 'tcp_drops': 0}
 ```
 
 It is `{}` until the control loop has started. Every other status field is in

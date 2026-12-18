@@ -1,7 +1,228 @@
 ---
-status: draft
+status: new
 ---
 
 # Updating the runtime
 
-*Stub.* <!-- sources: planning/01_structure_proposal_v1.md §4 -->
+This page takes a PAR6 from runtime 4.2.0 to <!-- version: runtime -->. The update brings higher and measured joint
+speeds, gentler stops, PD control, and new drive firmware that makes the motors run stronger and smoother. Because
+the robot moves differently afterwards, read [Check your own programs](#check-your-own-programs) before you run a
+program.
+
+!!! warning "Not yet repeated on a second robot"
+    These steps were written from the code. They have not been followed from start to end on a robot that was still
+    on 4.2.0. Watch what each step does, and [report](../../support/report-a-problem.md) what does not match.
+
+**Set aside about an hour.** You need:
+
+- the arm connected, homed and working on 4.2.0
+- an internet connection on the control box's Raspberry Pi
+- a terminal on the Pi (SSH, or a screen and keyboard)
+- nothing in the gripper, and free space around the arm: it moves in steps 5 and 6
+
+Do the steps in this order. Your arm's mastering values are kept.
+
+## 1. Update the drives to firmware 112
+
+You do this with 4.2.0 still running, in the dashboard's **Firmware** tab.
+
+1. Press **Move to park pose** and wait until the arm has stopped.
+2. Tick **I confirm the arm is parked and can go limp safely**, then press **Hand over bus (enter FLASHING)**. The
+   motors let go and the arm settles a little.
+3. In **4 · Update whole robot**, press **Fetch versions**, choose **V112**, then press **Check**.
+4. When the list shows every drive with its new version, press **UPDATE ALL NODES**. It takes about 5 minutes. Do not
+   switch the robot off.
+5. Press **Take bus back (exit to IDLE)**.
+
+Leave the arm parked and do not enable it until step 5.
+
+If a drive fails part-way, it is not damaged. It waits for a new attempt: set **Resume from node** to that drive and
+press **UPDATE ALL NODES** again.
+
+## 2. Update the software
+
+In a terminal on the Pi, stop the robot and see which files you have changed:
+
+```bash
+cd ~/Desktop/RCB-Runtime
+sudo systemctl stop autorun.service
+git status --short
+```
+
+Lines that start with ` M` are files you changed, for example `config/system.xml` with your gripper.
+
+**If there are no such lines:**
+
+```bash
+git fetch --tags
+git checkout v<!-- version: runtime -->
+```
+
+**If there are**, keep your changes and put them back on top of the new version:
+
+```bash
+git diff > ~/my_changes.txt
+git stash
+git fetch --tags
+git checkout v<!-- version: runtime -->
+git stash pop
+```
+
+If the last command prints `CONFLICT`, you and the update changed the same line. Take the new version of each file it
+names, for example:
+
+```bash
+git checkout v<!-- version: runtime --> -- config/system.xml
+```
+
+Then open the file and enter your own settings again. `~/my_changes.txt` lists them. Do not copy your old file over
+the new one: it would bring old settings back.
+
+In `robots/PAR6.xml`, keep the new values for gains, speeds and limits, even if you had tuned your own. They were
+measured with firmware 112 and belong together.
+
+Last, update the Python packages and get the robot's 3D models in the matching version:
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/get_description.py
+```
+
+The dashboard uses the models to show the gripper's jaws. If that download fails, go on: the arm works without it.
+
+## 3. Run the system setup once
+
+```bash
+sudo bash scripts/setup_system.sh
+```
+
+It changes one setting of the Pi: logging out no longer deletes memory that the running robot uses. It leaves
+settings that are already right alone.
+
+Then start the robot:
+
+```bash
+sudo systemctl start autorun.service
+```
+
+Wait 30 seconds before you open the **Drive parameters** tab: the robot checks its drives first. Every joint now shows
+the warning `DRIVE_SETTING_WARNING`. That is expected, and the next steps clear it.
+
+## 4. Set each drive
+
+Keep the arm disabled. In the **Drive parameters** tab, under **Change a value**:
+
+| Drive | Parameter 105 | Parameter 104 | Parameter 101 |
+|---|---|---|---|
+| J1 | 1 | leave at 0 | 57700 |
+| J2 | 1 | leave at 0 | 112600 |
+| J3 | 1 | leave at 0 | 90600 |
+| J4 | 1 | leave at 0 | 88300 |
+| J5 | 1 | 200 | 88300 |
+| J6 | 1 | leave at 0 | 112600 |
+
+For each joint:
+
+1. Choose the drive and the parameter, type the new value and press **Write to drive**. Do this for each value in the
+   joint's row.
+2. Press **Save this drive to its flash…** and confirm. Without this, the drive forgets the values when the power
+   goes off.
+
+Parameter 105 stops a joint from swinging past its position after a push. Parameter 104 keeps J5's motor from losing
+its grip under load. Parameter 101 is the drive's own speed limit for PD control and freedrive: the drive holds a
+joint back before the robot would have to stop with an error.
+
+The gripper needs nothing here.
+
+## 5. Home the arm
+
+!!! danger "Danger"
+    Keep people and objects out of the arm's reach, all the way around. Homing now ends in a new pose, and **J1 turns
+    about 168° at the end**.
+
+Press **Clear Errors**, enable the arm and press **Home**.
+
+## 6. Calibrate the motors
+
+In the **Mastering** tab, in the **Motor angle** card, do this for J1 to J6, one joint at a time:
+
+1. Press **Calibrate…**, read which way the joint will move, and press **Start**. It takes 1 to 3 minutes. If it
+   offers **Save to the drive**, press it.
+2. Enable the arm again and press **Table…**. It takes about 2 minutes. If it offers **Save to the drive**, press it.
+
+When a joint is already good, there is nothing to save. The robot checks that the arm stays above the table, but it
+does not know about other objects near it.
+
+Then park the arm, disable it and restart the robot once more:
+
+```bash
+sudo systemctl restart autorun.service
+```
+
+Home it again.
+
+!!! success "Check"
+    `DRIVE_SETTING_WARNING` is gone. If a joint still shows it, `logs/RTI.log` names the value that is missing.
+
+## 7. Update your PC
+
+If you control the robot from a PC, update the copy of the runtime there to <!-- version: runtime --> too. This is
+not optional: the Python client of 4.2.0 refuses to connect to the updated robot with `VersionMismatch`, because a
+normal stop now means something else (see [Stops](#stops)).
+
+## Check your own programs
+
+Run each program slowly the first time, with your hand on the E-stop.
+
+### Speeds
+
+A `speed` in percent now means a share of these new top speeds, so the same program takes a different time:
+
+| | J1 | J2 | J3 | J4 | J5 | J6 |
+|---|---|---|---|---|---|---|
+| Top speed, deg/s | 180 | 90 | 100 | 441 | 441 | 225 |
+| in 4.2.0 | 275 | 69 | 97 | 441 | 441 | 178 |
+| Acceleration, rad/s² | 8 | 6 | 8 | 20 | 15 | 45 |
+| in 4.2.0 | 9.6 | 3.0 | 3.4 | 15.4 | 15.4 | 6.2 |
+
+J2, J3, J4 and J6 speed up harder than before. If the gripper holds something that can slip, start with a lower
+`accel`.
+
+### Stops
+
+`stop()` and `pause()` now brake gently, so the arm goes further before it stands still. From full speed, J1 turns
+113° in 1.25 s; in 4.2.0 it was 28° in 0.31 s. Where the distance matters, use `stop(kind="quick")`, which needs 31°.
+The E-stop button stops the arm at once, as before.
+
+### Positions
+
+The joint limits were measured again and are a little narrower. A move to a position outside them is refused with
+`JOINT_LIMIT`.
+
+| | J1 | J2 | J3 | J4 | J5 | J6 |
+|---|---|---|---|---|---|---|
+| Limits, deg | −163 to 164 | −136 to −8 | 114 to 376 | −150 to 145 | −96 to 91 | **−10 to 370** |
+| in 4.2.0 | ±164.14 | −139.84 to −6.43 | 114.09 to 376.02 | −149.81 to 146.38 | −99.12 to 91.67 | −48.70 to 409.09 |
+
+J6 changes the most: a program that turns it below −10° or above 370° needs another position.
+
+### The pose after homing
+
+Homing ends at [0, −105, 165, 0, −40, 180]°; in 4.2.0 it ended at [90, −126, 141, 0, −29, 180]°. Check that your
+program's first move is still clear of obstacles from there. The park pose is new too: [0, −134, 116, 0, −30, 180]°.
+
+### Programs that read the robot's UDP data
+
+The robot no longer sends its data to every device on the network, because that could overload a Wi-Fi network. A
+program on a PC now asks for it with
+[`subscribe_telemetry()`](../../programming/commands/diagnostics/subscribe_telemetry.md) after it connects.
+`TelemetryClient(robot_ip, transport="udp")` does this by itself. One program can read it at a time. More in
+[Telemetry stream](../../programming/03-tcp-ip/monitoring.md#the-udp-telemetry).
+
+### New stops
+
+- The robot now stops when a joint it drives goes faster than 1.2 times its top speed (`OVERSPEED`). In 4.2.0 it only
+  warned.
+- It also stops when a joint that should stand still keeps swinging (`JOINT_SWING`).
+
+Every other change is in the [runtime release notes](../../programming/references/runtime-release-notes.md).

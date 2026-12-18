@@ -32,8 +32,13 @@ git checkout v<!-- version: runtime -->
 ```
 
 `git checkout` picks the release these pages describe. The installer asks before it installs packages with apt, makes
-the environment `.venv` from `requirements.txt`, creates the folders `logs/` and `temp_data/`, and runs the system
-check `scripts/check_system.py`. It does not set up the service; [Step 4](step-4-service.md) does.
+the environment `.venv` from `requirements.txt`, creates the folders `logs/` and `temp_data/`, downloads the
+[PAR6 description package](../../simulation/description-package.md) (the arm's models, about 9 MB) in the version
+this runtime is made for and puts it next to the runtime's folder, and runs the system check
+`scripts/check_system.py`. It does not set up the service; [Step 4](step-4-service.md) does.
+
+The dashboard uses the description package to show the gripper's jaws; the arm works without it. If the download
+fails, the installer warns and goes on. Get the package later with `.venv/bin/python scripts/get_description.py`.
 
 The robot runs on `.venv`, and so do the tests and the tools. To see its packages, use
 `.venv/bin/python -m pip list`; a plain `python3 -m pip list` shows the system's packages, which the robot does not
@@ -41,7 +46,7 @@ use.
 
 !!! success "Check"
     `python3 --version` prints Python 3.11, and the installer ends with `Install finished`. In its system check, the
-    Python line and every `Import` line read `OK`. Two kinds of line may still be wrong, and are put right later: the
-    UART, I2C device, GPIO chip and real-time priority lines read `WARN` until [Step 4](step-4-service.md) gives your
-    user those rights, and `CAN can0 up` can fail until the runtime starts and brings the bus up
-    ([Step 6](step-6-system-check.md)).
+    Python line and every `Import` line read `OK`, and the `PAR6 description package` line shows its version. Two
+    kinds of line may still be wrong, and are put right later: the UART, I2C device, GPIO chip and real-time priority
+    lines read `WARN` until [Step 4](step-4-service.md) gives your user those rights, and `CAN can0 up` can fail until
+    the runtime starts and brings the bus up ([Step 6](step-6-system-check.md)).

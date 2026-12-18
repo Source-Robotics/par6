@@ -74,7 +74,13 @@
       "BAD_PIN",
       "RTI_NOT_RUNNING"
     ],
+    "get_drive_capture": [
+      "BAD_ARGS"
+    ],
     "get_drive_parameters": [
+      "BAD_ARGS"
+    ],
+    "get_encoder_table": [
       "BAD_ARGS"
     ],
     "get_hardware": [],
@@ -84,6 +90,7 @@
       "RTI_NOT_RUNNING"
     ],
     "get_motion_settings": [],
+    "get_named_poses": [],
     "get_pose": [
       "RTI_NOT_RUNNING"
     ],
@@ -125,7 +132,9 @@
       "JOINT_TEST_REFUSED"
     ],
     "pause": [
-      "RTI_NOT_RUNNING"
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
     ],
     "play_sound": [
       "BAD_ARGS",
@@ -138,6 +147,11 @@
       "RTI_REFUSED"
     ],
     "read_drive_parameters": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "read_encoder_table": [
       "BAD_ARGS",
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
@@ -189,6 +203,11 @@
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],
+    "rti_set_control_mode": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "rti_set_dynamics_ff": [
       "BAD_ARGS",
       "RTI_NOT_RUNNING",
@@ -196,7 +215,8 @@
     ],
     "rti_set_gravity_comp": [
       "BAD_ARGS",
-      "RTI_NOT_RUNNING"
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
     ],
     "rti_set_lowpass": [
       "BAD_ARGS",
@@ -285,6 +305,12 @@
       "BAD_ARGS",
       "BAD_PIN"
     ],
+    "set_exec_control_mode": [
+      "BAD_ARGS",
+      "REJECTED",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "set_force_confirm": [
       "BAD_ARGS",
       "CONTROL_HELD"
@@ -300,7 +326,8 @@
     "set_gravity_comp": [
       "REJECTED",
       "BAD_ARGS",
-      "RTI_NOT_RUNNING"
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
     ],
     "set_gripper": [
       "NO_GRIPPER",
@@ -345,6 +372,12 @@
     "set_joint_speed": [
       "BAD_ARGS"
     ],
+    "set_joint_stiffness": [
+      "REJECTED",
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "set_joint_wall": [
       "BAD_ARGS",
       "WALL_UNSTABLE",
@@ -377,6 +410,12 @@
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],
+    "set_safety_check": [
+      "REJECTED",
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "set_sound": [
       "BAD_ARGS",
       "INTERNAL",
@@ -393,7 +432,13 @@
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],
+    "start_drive_capture": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "stop": [
+      "BAD_ARGS",
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],
@@ -403,6 +448,12 @@
     "store_gripper_tool_id": [
       "BAD_ARGS",
       "NO_GRIPPER",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "subscribe_telemetry": [
+      "BAD_ARGS",
+      "REJECTED",
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"
     ],
@@ -418,7 +469,17 @@
       "CONTROL_HELD",
       "INTERNAL"
     ],
+    "unsubscribe_telemetry": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "write_drive_parameter": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
+    "write_encoder_table": [
       "BAD_ARGS",
       "RTI_NOT_RUNNING",
       "RTI_REFUSED"

@@ -27,7 +27,11 @@ functions, importable by both the executor and (later) tests without side effect
 # set_sound's `node` became `drive`, 1 for J1 up to the last drive), rti_set_vel_scale is a percent, and the client's
 # motion waits wait as long as it takes by default — a program written for 3 would jog the joint next to the one it
 # means.
-PROTOCOL_VERSION = 4
+# 5 (2026-12-18, the user: "Bump protocol to 5"): a stop or a pause that names no kind is the SMOOTH stop (system.xml
+# <stop_kind>, smooth as shipped) — a changed default: the arm takes up to four times longer to stop and goes further
+# (a PAR6's J1 from full speed: 1.25 s / 113 deg, it was 0.31 s / 28 deg), so a program written for 4 that relies on
+# where a stop ends must ask for kind="quick". No command is refused from an older client: a stop is never refused.
+PROTOCOL_VERSION = 5
 
 # The commands whose arguments changed their meaning in protocol 4: a connection that declares an older protocol (or
 # none) is refused (CLIENT_TOO_OLD) rather than move or tune the joint next to the one it means.
@@ -69,14 +73,26 @@ ALWAYS_OPEN = frozenset({
     # capture into a file on the robot.
     "get_health", "set_log_level", "capture_telemetry", "stop_capture",
     "get_joint_walls",
+    # A reader asks for the UDP telemetry at ITS OWN address, for as long as it is connected (2026-12-03): a read. The
+    # address is the connection's, never an argument, so it cannot name every device on the network, and a second
+    # reader is refused instead of cutting the first. set_telemetry_destination (ANY address) stays OWNED.
+    "subscribe_telemetry", "unsubscribe_telemetry",
     # The first-run check's data (2026-10-18): what the drives, the CAN bus and the box's inputs report.
     "get_hardware",
     # Every part's version (2026-10-21): the runtime, the OS, the description package, the box, each drive.
     "get_versions",
     # The session motion settings in force (2026-11-22, review P8): a read — moves nothing, changes nothing.
     "get_motion_settings",
+    # The robot's named poses (2026-11-30, robotics/named_poses.py): a read of the robot XML — moves nothing.
+    "get_named_poses",
     # Every drive's parameters (2026-11-16): a read, paced in RTI's poll slot — moves nothing, changes nothing.
     "read_drive_parameters", "get_drive_parameters",
+    # One capture inside a drive, on demand (2026-11-30, loop tuning): its recorder set up and read out, paced in RTI's
+    # poll slot — moves nothing, changes no setting that acts on the motor.
+    "start_drive_capture", "get_drive_capture",
+    # The encoder table in force in a drive (2026-12-10, drive firmware 112): a read, paced in RTI's poll slot — moves
+    # nothing, changes nothing. Writing one (write_encoder_table) is OWNED.
+    "read_encoder_table", "get_encoder_table",
     # "Which arm is this?" (2026-11-17): a short tune through one motor — moves nothing.
     "identify_arm",
     # make-it-safer — anyone, always, no exceptions
@@ -166,11 +182,19 @@ COMMAND_RULES = {
     "get_hardware":      (IMMEDIATE, None, None, False),   # utility/hardware_report.py (2026-10-18)
     "read_drive_parameters": (IMMEDIATE, None, None, False),   # utility/drive_params.py (2026-11-16)
     "get_drive_parameters": (IMMEDIATE, None, None, False),
+    "start_drive_capture": (IMMEDIATE, None, None, False),     # utility/drive_capture.py request() (2026-11-30)
+    "get_drive_capture":   (IMMEDIATE, None, None, False),
     # Writing them (2026-11-16, the user's decisions): a drive-only value into the drive's RAM, and the drive's whole
     # working config into its flash — only with the arm DISABLED; an RTI-sent value into the robot / gripper XML (the
     # next start uses it; set_pid_gains applies it live) — any mode. Owned: they change the robot.
     "write_drive_parameter": (IMMEDIATE, None, "DISABLED", False),
     "save_drive_config":    (IMMEDIATE, None, "DISABLED", False),
+    # A joint drive's encoder table (2026-12-10, drive firmware 112; utility/encoder_table.py): written into the drive's
+    # RAM only with the arm DISABLED (the joint stands still: the reported position steps by the table's value at that
+    # angle), owned; reading the table in force is open.
+    "write_encoder_table":  (IMMEDIATE, None, "DISABLED", False),
+    "read_encoder_table":   (IMMEDIATE, None, None, False),
+    "get_encoder_table":    (IMMEDIATE, None, None, False),
     # the gripper XML's tool id into the gripper drive's flash (2026-11-17): like save_drive_config, arm disabled
     "store_gripper_tool_id": (IMMEDIATE, None, "DISABLED", False),
     # the Change-gripper mode (TODO/live_gripper_swap_plan.md P1, 2026-11-17): begun in IDLE with the arm disabled;
@@ -188,6 +212,7 @@ COMMAND_RULES = {
     "set_sound":     (IMMEDIATE, None, None, False),
     "get_versions":      (IMMEDIATE, None, None, False),   # utility/versions.py (2026-10-21)
     "get_motion_settings": (IMMEDIATE, None, None, False),  # the session's speed / blend / profile / ... (review P8)
+    "get_named_poses":   (IMMEDIATE, None, None, False),   # standby, park, ... (robotics/named_poses.py, 2026-11-30)
     # IK only, moves nothing — any mode, any state, homed or not (`near` defaults to the measured
     # joints, which only picks WHICH solution is returned, never whether one exists).
     "is_reachable":   (IMMEDIATE, None, None, False),
@@ -230,6 +255,7 @@ COMMAND_RULES = {
     "set_profile":    (IMMEDIATE, None, None, False),        # default planner profile
     "set_ik_solver": (IMMEDIATE, None, None, False),         # default Cartesian IK solver
     "set_completion_policy": (IMMEDIATE, None, None, False), # EXEC checkpoint completion
+    "set_exec_control_mode": (IMMEDIATE, None, None, False), # programs in PID or PD; refused while one runs (2026-12-16)
     # --- digital IO (isolated pins 1-3; RTI reads/writes these every tick regardless
     # of mode, same as the physical E-stop) ---
     "set_digital_output": (IMMEDIATE, None, None, False),
@@ -282,6 +308,7 @@ COMMAND_RULES = {
     "set_friction_ff":      (IMMEDIATE, None, None, False),   # friction feedforward switch (OWNED, 2026-10-17)
     "set_can_read_first":   (IMMEDIATE, None, None, False),   # RTI reads CAN first, sends early (option B; OWNED, 2026-10-12)
     "set_collision_detection": (IMMEDIATE, None, None, False),  # off | warn | stop until RTI restarts (OWNED, 2026-10-16)
+    "set_safety_check":     (IMMEDIATE, None, None, False),   # OVERSPEED / OUT_OF_RANGE / JOINT_SWING warn | stop (OWNED, 2026-12-10)
     # The Hall sensor check (robotics/hall_check.py, 2026-10-13): the Hall-sensor joint limp, its pin shown live. IDLE
     # only, enabled or not, homed or not (OWNED); RTI stops it itself before any mode change.
     "hall_check":       (IMMEDIATE, ["IDLE"], None, False),
@@ -298,6 +325,7 @@ COMMAND_RULES = {
     # stage 3): IDLE and ENABLED (OWNED); RTI stops it itself on a mode change, a disable, or a joint falling behind.
     "joint_test":       (IMMEDIATE, ["IDLE"], "ENABLED", False),
     "set_pid_gains":    (IMMEDIATE, None, None, False),
+    "set_joint_stiffness": (IMMEDIATE, None, None, False),   # KP / KD in Nm/rad, until control passes (2026-12-16)
     # --- RTI mode session control (TODO/RTI_mode_plan.md §3). Only the handshake goes
     # through here; the UDP setpoint stream never touches command_executor.
     # rti_connect mirrors enter_exec_mode/enter_jog_mode — it requests a mode the state
@@ -324,6 +352,7 @@ COMMAND_RULES = {
     # NEXT claim for the start-pose check, immediately for the rate limiter.
     "rti_set_rate_limiter":     (IMMEDIATE, None, None, False),
     "rti_set_gravity_comp":     (IMMEDIATE, None, None, False),
+    "rti_set_control_mode":     (IMMEDIATE, None, None, False),     # position streams in PID or PD (2026-12-16)
     "rti_set_dynamics_ff":      (IMMEDIATE, None, None, False),
     "rti_set_tcp_vel_limit":    (IMMEDIATE, None, None, False),
     "rti_set_command_timeout":  (IMMEDIATE, None, None, False),
@@ -346,6 +375,9 @@ COMMAND_RULES = {
     # RTI's packets (2026-11-26, TODO/p4_recording_plan.md 2B): text / binary, and where the UDP telemetry goes
     "set_telemetry_format":     (IMMEDIATE, None, None, False),
     "set_telemetry_destination": (IMMEDIATE, None, None, False),
+    # ...and to the reader that asks, while it is connected (2026-12-03; open to every client: ALWAYS_OPEN)
+    "subscribe_telemetry":      (IMMEDIATE, None, None, False),
+    "unsubscribe_telemetry":    (IMMEDIATE, None, None, False),
     "rti_set_start_pose_check": (IMMEDIATE, None, None, False),
     "rti_set_lowpass":          (IMMEDIATE, None, None, False),
     # Gripper immediate controls (distinct from the queued open_gripper / close_gripper / move_gripper

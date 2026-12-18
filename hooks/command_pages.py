@@ -47,7 +47,7 @@ EXTRAS = ROOT / "docs" / "includes" / "command_extras"
 # The groups' commands, in the order of the reference (each group's overview table).
 GROUPS_MOTION = ["move_joints", "move_pose", "move_linear", "move_linear_rel_world", "move_linear_rel_tool",
                  "move_arc", "move_arc_rel_world", "move_arc_rel_tool", "move_circle", "move_circle_rel_world",
-                 "move_circle_rel_tool", "move_spline", "move_spline_rel_world", "move_spline_rel_tool", "delay"]
+                 "move_circle_rel_tool", "move_spline", "move_spline_rel_world", "move_spline_rel_tool", "move_to_named_pose", "delay"]
 GROUPS_ROBOT_CONTROL = ["enable", "disable", "home", "clear_errors", "enter_idle_mode", "enter_exec_mode",
                         "enter_jog_mode", "stop", "pause", "resume", "safety_stop", "release_safety_stop",
                         "enter_flashing_mode", "exit_flashing_mode", "take_control", "release_control",
@@ -55,25 +55,25 @@ GROUPS_ROBOT_CONTROL = ["enable", "disable", "home", "clear_errors", "enter_idle
                         "apply_mastering"]
 GROUPS_WAITING = ["wait_idle", "wait_motion_complete", "wait_mode", "wait_homed", "wait_enabled", "wait_error_reset",
                   "wait"]
-GROUPS_MOTION_SETTINGS = ["set_joint_speed", "set_profile", "set_blending", "set_ik_solver", "set_completion_policy", "get_motion_settings"]
+GROUPS_MOTION_SETTINGS = ["set_joint_speed", "set_profile", "set_blending", "set_ik_solver", "set_completion_policy", "set_exec_control_mode", "set_joint_stiffness", "get_motion_settings"]
 GROUPS_JOGGING = ["jog", "jog_stop", "set_jog_accel", "set_jog_profile", "set_jog_jerk_factor", "set_jog_control_mode", "jog_alive"]
 GROUPS_GRIPPER = ["open_gripper", "close_gripper", "move_gripper", "wait_gripper_move_complete", "wait_holding_part",
                   "wait_released_part", "gripper_result", "calibrate_gripper", "set_gripper_ctrl_mode", "set_gripper", "begin_gripper_change", "end_gripper_change", "store_gripper_tool_id"]
 GROUPS_IO = ["set_digital_output", "get_digital_input", "beep", "play_tune", "play_sound"]
-GROUPS_STATUS = ["get_joints", "get_pose", "latest_status", "get_status", "errors", "is_reachable", "get_health",
+GROUPS_STATUS = ["get_joints", "get_pose", "latest_status", "get_status", "errors", "is_reachable", "get_named_poses", "get_health",
                  "get_hardware", "get_versions", "read_drive_parameters", "get_drive_parameters"]
 GROUPS_SAFETY = ["set_gravity_comp", "set_inertia_comp", "set_coriolis_comp", "set_friction_ff", "set_friction_comp",
-                 "set_payload", "set_collision_detection", "get_zones", "reload_zones", "get_joint_walls",
+                 "set_payload", "set_collision_detection", "set_safety_check", "get_zones", "reload_zones", "get_joint_walls",
                  "set_joint_wall", "save_joint_walls", "suspend_joint_wall"]
 GROUPS_RTI = ["rti_connect", "rti_claim", "rti_release", "rti_disconnect", "rti_set_start_pose_check",
               "rti_set_rate_limiter", "rti_set_tcp_vel_limit", "rti_set_vel_scale", "rti_set_command_timeout",
-              "rti_set_gravity_comp", "rti_set_dynamics_ff", "rti_set_servo_generator", "rti_set_min_duration",
+              "rti_set_gravity_comp", "rti_set_dynamics_ff", "rti_set_control_mode", "rti_set_servo_generator", "rti_set_min_duration",
               "rti_set_pace", "rti_set_lowpass", "rti_set_state_rate"]
 GROUPS_CONNECTION = ["connect", "disconnect", "connected", "on_error", "on_status_change", "on_motion_complete",
                      "on_motion_error", "remote_ip", "local_ip", "local_label"]
 GROUPS_DIAGNOSTICS = ["joint_test", "free_joint", "hall_check", "set_pid_gains", "set_can_read_first",
                       "set_log_level", "capture_telemetry", "stop_capture", "set_recipe", "reload_recipes",
-                      "set_telemetry_destination", "set_telemetry_format", "reload_filters", "identify_arm", "write_drive_parameter", "save_drive_config", "save_drive_parameter_to_xml", "set_sound"]
+                      "set_telemetry_destination", "subscribe_telemetry", "unsubscribe_telemetry", "set_telemetry_format", "reload_filters", "identify_arm", "write_drive_parameter", "save_drive_config", "save_drive_parameter_to_xml", "start_drive_capture", "get_drive_capture", "write_encoder_table", "read_encoder_table", "get_encoder_table", "set_sound"]
 GROUPS = {
     "motion": GROUPS_MOTION,
     "robot_control": GROUPS_ROBOT_CONTROL,

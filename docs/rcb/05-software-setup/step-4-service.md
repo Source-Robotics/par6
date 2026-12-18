@@ -13,6 +13,9 @@ it sets up:
   priority. No capability on the `python3` program is needed; the check notes one left from an older setup, with the
   command that removes it.
 - **Log limits:** the journal at 200 MB, syslog at 50 MB.
+- **Shared memory that survives a logout:** `RemoveIPC=no` for the login manager. By default Ubuntu deletes a user's
+  shared memory when that user's last login session ends (SSH, VS Code), and the runtime runs as that user: its
+  programs then no longer see each other's data until the service is restarted.
 
 Run it from the runtime's folder, with the addresses of the PCs that may send commands (more in
 [Step 5](step-5-network.md)):

@@ -302,12 +302,17 @@ if data.ok:
     # (after the handler's own codes), then the codes RTI refuses it with, traced by hand through RTI's handlers:
     # enable ENABLE_REJECTED; home, enter_exec_mode, enter_flashing_mode, safety_stop MODE_REJECTED; disable,
     # release_safety_stop, exit_flashing_mode only ask for IDLE (never refused: utility/state_machine); stop
-    # RTI_REFUSED (an unreadable exec_stop); clear_errors, pause, resume never refused by RTI. take_control,
+    # RTI_REFUSED (an unreadable exec_stop); clear_errors, resume never refused by RTI. take_control,
     # set_force_confirm and release_control pass nothing to RTI with an answer.
+    # Runtime 5.0.0 (traced 2026-12-18): stop and pause take a stop kind. The executor checks it (BAD_ARGS: a stop
+    # still stops, then answers it; a pause is not sent), and RTI refuses a kind it cannot read (RTI_REFUSED, also for
+    # pause now). take_control and release_control put the leaving program's settings back, PD control included
+    # (_reset_motion_settings): what RTI answers there is retried and logged, never replied, so their codes are
+    # unchanged (tools/sync_runtime.NOT_A_REPLY keeps the generator from listing them).
     TRACED = {"take_control": ["BAD_ARGS", "CONFIRM_BUSY", "CONFIRM_REQUIRED", "CONTROL_HELD", "INTERNAL"],
               "set_force_confirm": ["BAD_ARGS", "CONTROL_HELD"],
               "enable": ["CONTROL_HELD", "RTI_NOT_RUNNING", "ENABLE_REJECTED"], "disable": ["RTI_NOT_RUNNING"],
-              "stop": ["RTI_NOT_RUNNING", "RTI_REFUSED"],
+              "stop": ["BAD_ARGS", "RTI_NOT_RUNNING", "RTI_REFUSED"],
               "home": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING", "MODE_REJECTED"],
               "release_safety_stop": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING"],
               # runtime 3.0.0 (traced 2026-11-22): a raw argument other than true / false is BAD_ARGS, before RTI
@@ -317,7 +322,7 @@ if data.ok:
               # runtime 3.0.0 (traced 2026-11-22): refused while its holder's own moves still run
               "release_control": ["REJECTED"],
               "enter_exec_mode": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING", "MODE_REJECTED"],
-              "pause": ["REJECTED", "RTI_NOT_RUNNING"], "resume": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING"]}
+              "pause": ["REJECTED", "BAD_ARGS", "RTI_NOT_RUNNING", "RTI_REFUSED"], "resume": ["REJECTED", "CONTROL_HELD", "RTI_NOT_RUNNING"]}
     for name, want in TRACED.items():
         md = cp.page(name, data)
         check(f"C14 {name}: Usage restrictions lists exactly the codes traced by hand, in the robot's order",

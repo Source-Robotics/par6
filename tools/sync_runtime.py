@@ -160,6 +160,13 @@ def _codes_in(fn: ast.AST) -> list[str]:
     return [code for _, _, code in sorted(found)]
 
 
+# Executor functions whose codes never reach the client that sent the command (runtime 5.0.0, traced 2026-12-18):
+# when control passes on, _reset_motion_settings puts the leaving program's settings back and asks RTI for PID control
+# again (_pd_settings_back -> _set_exec_control). A refusal there is a return value that is retried and logged, never
+# a reply, so take_control and release_control must not list its REJECTED / RTI_NOT_RUNNING.
+NOT_A_REPLY = frozenset({"_reset_motion_settings"})
+
+
 def _handler_codes(source: str, table: str = "IMMEDIATE_HANDLERS") -> dict[str, list[str]]:
     """Every error code each immediate command's handler can answer with (2026-10-23, the Robot control pages).
 
@@ -184,7 +191,7 @@ def _handler_codes(source: str, table: str = "IMMEDIATE_HANDLERS") -> dict[str, 
         codes: list[str] = []
 
         def visit(name: str) -> None:
-            if name in seen or name not in funcs:
+            if name in seen or name not in funcs or name in NOT_A_REPLY:
                 return
             seen.add(name)
             events = []

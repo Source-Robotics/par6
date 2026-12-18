@@ -38,7 +38,7 @@ The robot sends its status to every connected client whenever a field changes, c
 | `exec_completion_policy` | When a move counts as complete. | `"commanded"`, `"settled"`, `"strict"` |
 | `recipe` | The active telemetry recipe. | text |
 | `recipes` | The recipe files on the robot. | list of text |
-| `telemetry` | How the robot sends its packets: `format` (`"binary"` or `"text"`), `destination` (the UDP telemetry's IPv4 address; `"255.255.255.255"` for broadcast), `port` (the UDP telemetry's port, 30003), `tcp_port` (the recorder link's TCP port, 30004), `tcp_peer` (the program on the recorder link, `"ip:port"`, or `""`), `tcp_drops` (recorder links closed because the program stopped reading, since the control loop started). See [Telemetry stream](../03-tcp-ip/monitoring.md). | `{}` until the control loop has started |
+| `telemetry` | How the robot sends its packets: `format` (`"binary"` or `"text"`), `destination` (the UDP telemetry's IPv4 address: `"127.0.0.1"` as shipped, the robot itself; `"255.255.255.255"` for broadcast), `port` (the UDP telemetry's port, 30003), `tcp_port` (the recorder link's TCP port, 30004), `tcp_peer` (the program on the recorder link, `"ip:port"`, or `""`), `tcp_drops` (recorder links closed because the program stopped reading, since the control loop started). See [Telemetry stream](../03-tcp-ip/monitoring.md). | `{}` until the control loop has started |
 | `gravity_comp` | Gravity compensation is on. | true / false |
 | `friction_comp` | Friction compensation in freedrive is on. | true / false |
 | `inertia_comp` | The inertia feedforward is on. | true / false |

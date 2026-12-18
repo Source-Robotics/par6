@@ -20,3 +20,4 @@ status: draft
 - [Step 4: Joint test moves](step-4-joint-test.md)
 - [Step 5: The first homing](step-5-homing.md)
 - [Step 6: The homed arm](step-6-homed-arm.md)
+- [The drives' own settings](drive-settings.md) — four settings each joint's drive keeps itself, set once after the check

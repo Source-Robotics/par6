@@ -9,7 +9,7 @@ The first-run check is a guided test of a robot you have just built: it goes thr
 Stages 0 to 2 move nothing. Stage 3 moves each joint a few degrees, stage 4 homes the arm and stage 5 moves the homed arm.
 
 !!! danger "Danger"
-    In stages 3, 4 and 5 the arm moves by itself once you answer the question before each move: the test moves of stage 3 slowly and with limited force, the homing at its own speed to every joint's endstop, the homed arm's turns at 10 % speed.
+    In stages 3, 4 and 5 the arm moves by itself once you answer the question before each move: the test moves of stage 3 slowly and with limited force, the homing at its own speed to every joint's endstop, the homed arm's turns at 10 % speed, its last check at 30 %.
 
     - Clear the space the arm can reach, and keep people out of it.
     - Keep a hand on the E-stop. Skip and Stop in the check end a step; they are not emergency stops.
@@ -78,7 +78,7 @@ The tool exits with `0` when nothing failed, `1` when a step failed, and `2` whe
 | 2 | [Step 3: E-stop, buttons, I/O and the Hall sensor](step-3-io.md) | powered, DISABLED | the E-stop, the box's buttons, the isolated inputs and outputs, the Hall sensor | you turn one joint by hand |
 | 3 | [Step 4: Joint test moves](step-4-joint-test.md) | ENABLED, homed or not | each joint moves, the right way, freely | each joint a few degrees and back |
 | 4 | [Step 5: The first homing](step-5-homing.md) | ENABLED | the homing; a failure is explained | every joint to its endstop |
-| 5 | [Step 6: The homed arm](step-6-homed-arm.md) | ENABLED, homed | the gripper, a stop part-way | the gripper's jaws, J1 30 deg and back |
+| 5 | [Step 6: The homed arm](step-6-homed-arm.md) | ENABLED, homed | the gripper, a stop part-way, a joint that is too tight | the gripper's jaws; J1 30 deg and back; every joint 5 to 22.5 deg and back, twice |
 
 Run the stages in order the first time: each one relies on what the earlier ones checked.
 

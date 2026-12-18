@@ -33,6 +33,8 @@ GROUPS = {
 # What the robot does — the same words for the same consequence.
 _HARD = "The robot stops and is disabled until errors are cleared."
 _HARD_BACK = _HARD + " Afterwards only motion back toward the allowed range is possible."
+# The errors the arm brakes for before the hold (utility/error_checks.BRAKE_FIRST_KEYS, 2026-12-12)
+_BRAKE = _HARD + " In EXEC, RTI or a jog it first brakes to rest under control."
 _WARN = "Warning only: the robot keeps running. The warning clears itself when the condition ends."
 _REFUSED = "The command is refused. Nothing changes."
 _MOVE = ("The move does not start. The rest of the program is cancelled, and motion commands are refused until "
@@ -75,7 +77,7 @@ CATALOG = {
                 "An emergency stop button is pressed, or its circuit is open.", _HARD,
                 "Make the area safe and release the E-stop. Clear errors, then enable the robot."),
     "SW_ESTOP": _e(1002, "Software emergency stop active",
-                   "A software emergency stop was set by a command or the dashboard.", _HARD,
+                   "A software emergency stop was set by a command or the dashboard.", _BRAKE,
                    "Release the software E-stop. Clear errors, then enable the robot."),
     "ESTOP_CHANNEL_FAULT": _e(1003, "E-stop channels disagree",
                               "The control box reads the E-stop on two channels, and they disagreed for longer than "
@@ -86,7 +88,8 @@ CATALOG = {
     "OUT_OF_RANGE": _e(1101, "Joint outside its software limit",
                        "The joint's measured position went past its software limit while the robot moved it. A "
                        "collision, a push or a move the limits should have stopped can cause this.",
-                       _HARD_BACK + " In IDLE freedrive this is only a warning.",
+                       _BRAKE + " Afterwards only motion back toward the allowed range is possible. In IDLE "
+                       "freedrive this is only a warning.",
                        "Clear errors, then jog the joint back inside its range. Find what moved it out."),
     "SOFT_LIMIT_WARNING": _e(1102, "Joint past its software limit",
                              "The joint is past its software limit: it was moved there by hand in freedrive, or it "
@@ -113,15 +116,17 @@ CATALOG = {
                              "Turn the joint back inside the wall. On J6 check the cables too: its wall marks the "
                              "cable wind-up limit."),
     "OVERSPEED": _e(1201, "Joint too fast",
-                    "The joint's filtered speed stayed above its velocity limit times the safety margin.", _HARD,
+                    "The joint's filtered speed stayed above its velocity limit times the safety margin while the "
+                    "robot drove the arm (a move, a jog, a stream).", _HARD,
                     "Find what commanded the joint so fast. Clear errors, then enable the robot."),
     "OVERSPEED_WARNING": _e(1202, "Joint too fast",
-                            "The joint's filtered speed went above its velocity limit times the safety margin. The "
-                            "check runs in warn-only mode.", _WARN,
-                            "If this was normal motion, raise the joint's limit or margin before the check is set "
-                            "to stop. RTI.log has the peak."),
+                            "The joint's filtered speed went above its velocity limit times the safety margin in "
+                            "freedrive or while the robot holds after an error (most often a joint moved fast by "
+                            "hand), or where the check is set to warn only.", _WARN,
+                            "Moved by hand: nothing to do. Otherwise check the arm's payload and gravity "
+                            "compensation. RTI.log has the peak."),
     "TCP_OVERSPEED": _e(1203, "Tool too fast",
-                        "The tool moved faster than <max_tcp_velocity> times the safety margin.", _HARD,
+                        "The tool moved faster than <max_tcp_velocity> times the safety margin.", _BRAKE,
                         "Find what commanded the arm so fast. Clear errors, then enable the robot."),
     "TCP_OVERSPEED_WARNING": _e(1204, "Tool too fast",
                                 "The tool moved faster than <max_tcp_velocity> times the safety margin. The check "
@@ -154,10 +159,24 @@ CATALOG = {
                                _HARD + " Meanwhile the joint holds where it is measured, and RTI keeps running.",
                                "Send RTI.log and the support bundle to the developers. Clear errors, then enable "
                                "the robot."),
+    "JOINT_SWING": _e(1210, "Joint swinging at full current",
+                      "The joint was commanded to stand still, but it swung to and fro: its motor pushed at full current "
+                      "one way, the other way and back. A hard stop or a knock can start this, most easily with a heavy "
+                      "payload.",
+                      _HARD + " Every joint then holds at zero speed, which ends the swing.",
+                      "Check that nothing hit the arm and that the payload is declared. Clear errors, then enable the "
+                      "robot. If it comes back, move slower or lower the joint's stop accelerations (<stop_limits> in "
+                      "the robot XML)."),
+    "JOINT_SWING_WARNING": _e(1211, "Joint swinging at full current",
+                              "The joint was commanded to stand still, but it swung to and fro: its motor pushed at full "
+                              "current one way, the other way and back. The check only warns in warn mode and in PD "
+                              "control, where shaking the arm by hand looks the same.", _WARN,
+                              "Press the E-stop if it goes on with nobody touching the arm. Then set the check to stop, or "
+                              "in PD control lower the joint's stiffness."),
     "ZONE_VIOLATION": _e(1301, "Safety zone violated",
                          "The tool or a tool sphere left an allowed zone or entered a forbidden zone of the active "
                          "cell. The message names the zone.",
-                         _HARD + " Afterwards only motion that does not go deeper into the zone is possible.",
+                         _BRAKE + " Afterwards only motion that does not go deeper into the zone is possible.",
                          "Clear errors, then move the robot out of the zone. If the zone is wrong, correct it in "
                          "config/cells."),
     "ZONE_WARNING": _e(1302, "Robot in a warning zone",
@@ -167,7 +186,7 @@ CATALOG = {
     "SELF_COLLISION": _e(1401, "Self-collision",
                          "Two parts of the arm came closer than the self-collision margin on the measured pose. The "
                          "message names the pair.",
-                         _HARD + " Afterwards only directions that open the gap are possible.",
+                         _BRAKE + " Afterwards only directions that open the gap are possible.",
                          "Clear errors, then jog the two parts apart. If a planned move caused it, report the pair "
                          "and the move."),
     "SELF_COLLISION_WARNING": _e(1402, "Self-collision margin reached",
@@ -253,12 +272,13 @@ CATALOG = {
                                 "Nothing, if the drive was replaced or recalibrated on purpose: home the robot. If not, "
                                 "check which drive is in that joint."),
     "GAINS_MISMATCH_WARNING": _e(2114, "Drive holds other gains than the robot sent",
-                                 "After the start-up read of the drives' parameters, this drive held other gains or "
-                                 "limits than RTI sent it from the robot XML, or a joint coasted when idle instead of "
-                                 "braking (a lost config frame, or the drive changed since; RTI sends the brake again). "
-                                 "The start-up log names each value.",
+                                 "Read back at the robot's start, or after the drive came back from a disconnect and was "
+                                 "sent its settings three times, this drive held other gains or limits than RTI sent it, "
+                                 "or a joint coasted when idle instead of braking. A config frame was lost, or the drive "
+                                 "was changed since. RTI.log names each value.",
                                  "Warning only: the robot keeps running, but that joint runs the drive's values. The "
-                                 "warning stays until the robot service restarts.",
+                                 "warning stays until the drive comes back from a disconnect with the right values, or "
+                                 "the robot service restarts.",
                                  "Restart the robot service (it sends the configuration again); if it comes back, check "
                                  "that joint's CAN cable. The Drive parameters tab shows what the drive holds."),
     "DRIVE_PRODUCT_MISMATCH": _e(2115, "Drive is not the product the robot file names",
@@ -277,6 +297,25 @@ CATALOG = {
                                 "Select the gripper XML of the gripper that is fitted (<active_gripper> in "
                                 "config/system.xml), or, if the drive's id is wrong, store the right one from the "
                                 "Gripper tab (store_gripper_tool_id()). The check clears within a few seconds."),
+    "MOTOR_ANGLE_CHANGED_WARNING": _e(2117, "Drive's motor angle is not the calibrated one",
+                                      "After the start-up read of the drives' parameters, this drive's motor angle offset "
+                                      "(parameter 61) was not the value its calibration saved. The start-up log names "
+                                      "both.",
+                                      "Warning only: the robot runs as usual, but that motor may run rough or weak. The "
+                                      "warning stays until the robot service restarts.",
+                                      "Calibrate that motor's angle again (the dashboard's Mastering tab), then restart "
+                                      "the robot service."),
+    "DRIVE_SETTING_WARNING": _e(2118, "Drive lacks a setting the robot file expects",
+                                "At start, this joint's drive did not hold a setting that it keeps itself and the robot "
+                                "XML expects: the speed loop's anti-windup, the d current with the load, an encoder "
+                                "table, or its own speed limit in torque and PD modes. A new or replaced drive starts "
+                                "without them. The start-up log names each value.",
+                                "Warning only: the robot runs as usual, but that joint may lose its grip under load, "
+                                "overshoot after a push, run rougher, or run away in PD control until the overspeed "
+                                "check stops the arm. It stays until the robot service restarts.",
+                                "With the arm disabled, write the value in the dashboard's Drive parameters tab (the "
+                                "encoder table: Mastering tab, Motor angle, Table…), save it to the drive, then restart "
+                                "the robot service."),
     "KT_MISMATCH_WARNING": _e(2110, "Drive's torque constant far from the robot file",
                               "At start a drive reported a torque constant (Kt) further from the robot XML's <kt> "
                               "than <kt_tolerance> in config/system.xml allows. The start-up log names both values.",
@@ -338,7 +377,7 @@ CATALOG = {
                                _HARD + " Homing is invalidated.",
                                "Check the gripper's CAN cable and power. Clear errors, then home the robot again."),
     "EXEC_LINK_LOST": _e(3101, "Executor stopped responding",
-                         "The command executor went silent while the robot ran EXEC motion.", _HARD,
+                         "The command executor went silent while the robot ran EXEC motion.", _BRAKE,
                          "Restart the service. Clear errors, then enable the robot."),
     "EXEC_DISCONTINUITY": _e(3103, "EXEC trajectory did not continue from the arm",
                              "A trajectory batch started farther from where the arm was commanded to be than the "
@@ -442,8 +481,8 @@ CATALOG = {
     "INVALID_DURATION": _e(5011, "Invalid duration", "The requested duration is not a positive number.", _MOVE,
                            "Give a duration above 0 s, or leave it out."),
     "STOP_FALLBACK": _e(5012, "Stop not confirmed",
-                        "RTI did not confirm a controlled stop within 1.5 s. RTI may run older code than the "
-                        "executor.", "The robot was switched to IDLE instead.",
+                        "RTI did not confirm a controlled stop within 1.5 s (4 s while it still brakes). RTI may run "
+                        "older code than the executor.", "The robot was switched to IDLE instead.",
                         "Restart the service so that RTI and the executor run the same code. If it repeats, check "
                         "RTI.log in the Logs tab."),
     "IK_TARGET_UNREACHABLE": _e(5101, "Target out of reach",
@@ -562,7 +601,7 @@ CATALOG = {
                          "angles had another meaning. A pose it sends could turn the tool to another orientation.",
                          _REFUSED,
                          "Use the robotclient that came with the robot's runtime. A client that sends raw JSON adds "
-                         "\"protocol\": 3 to each message."),
+                         "\"protocol\": 5, the robot's number, to each message."),
     "NO_GRIPPER": _e(6023, "No gripper", "The robot has no CAN gripper, so a gripper command cannot run.", _REFUSED,
                      "Leave gripper commands out of the program, or select a CAN gripper as <active_gripper> in "
                      "config/system.xml and restart the robot service."),
@@ -701,6 +740,7 @@ CATALOG = {
     "HOMING_QUESTION": _info(9024, "Homing asks about a joint"),
     "DRIVE_CAPTURE_SAVED": _info(9025, "A drive's own recording of its fault saved"),
     "GRIPPER_CHANGE": _info(9026, "The gripper change began or ended"),
+    "SAFETY_CHECK_CHANGED": _info(9027, "A safety check switched between stop and warn"),
 }
 
 ERROR_DESCRIPTIONS = CATALOG          # the old name (utility/error_checks.py, nets)

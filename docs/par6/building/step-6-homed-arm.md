@@ -4,16 +4,16 @@ status: new
 
 # Step 6: The homed arm
 
-Stage 5 of [the first-run check](first-run-check.md) moves the homed arm with normal joint moves, the kind a program makes, at 10 % speed and with the joints' normal force: nothing is limited for this test, and every move passes the robot's own checks first (the joint limits, the safety zones, the self-collision check). It has two checks. First the gripper closes and opens. Then J1 starts a slow 30 degree move that is stopped part-way: the arm must stop short and hold.
+Stage 5 of [the first-run check](first-run-check.md) moves the homed arm with normal joint moves, the kind a program makes, at 10 % speed (the last check at 30 %) and with the joints' normal force: nothing is limited for this test, and every move passes the robot's own checks first (the joint limits, the safety zones, the self-collision check). It has three checks. First the gripper closes and opens. Then J1 starts a slow 30 degree move that is stopped part-way: the arm must stop short and hold. Last, all joints turn a little together and back, twice, to find a joint that is too tight.
 
 !!! danger "Danger"
-    The homed arm moves at 10 % speed with its normal motor force, nothing limited for the test: J1 turning the whole arm, the gripper's jaws closing.
+    The homed arm moves at 10 % speed, in the last check at 30 %, with its normal motor force, nothing limited for the test: J1 turning the whole arm, the gripper's jaws closing, then every joint turning at once.
 
     Anyone in the arm's reach can be struck, and fingers between the jaws can be pinched.
 
-    - Clear the space around the arm and keep a hand on the E-stop, as the check asks before the stop test.
+    - Clear the space around the arm and keep a hand on the E-stop, as the check asks before the stop test and before the joints turn together.
     - Keep your fingers away from the jaws, as the check asks before the gripper moves.
-    - **Skip** while J1 turns stops it where it is. During the gripper's moves and J1's return the check offers no Skip, and **Stop the run** takes effect at the next wait or question. None of them, Ctrl-C included, is an emergency stop: to stop the arm at once, press the E-stop or **Disable** in the dashboard.
+    - **Skip** while J1 turns, or while the joints turn together, stops the arm where it is. During the gripper's moves, J1's return and the move to the standby pose the check offers no Skip, and **Stop the run** takes effect at the next wait or question. None of them, Ctrl-C included, is an emergency stop: to stop the arm at once, press the E-stop or **Disable** in the dashboard.
 
 **Prerequisites**
 
@@ -22,7 +22,7 @@ Stage 5 of [the first-run check](first-run-check.md) moves the homed arm with no
 - The robot in IDLE or EXEC, no error latched. Each step puts the robot in EXEC for its moves and back in IDLE when it ends.
 - For the gripper step: a gripper on CAN (stage 0 reads it from the configuration), powered, with nothing between its jaws.
 - Control of the robot free. Each step takes control; the dashboard keeps it for 5 s after your last click there (the Enable click too), and the check waits up to 15 s for it.
-- The check runs on the robot's Raspberry Pi: the stop test reads J1's commanded position from the Pi's shared memory. From another computer (`--host`) it reads nothing and that part is not judged.
+- The check runs on the robot's Raspberry Pi: the stop test reads J1's commanded position from the Pi's shared memory. From another computer (`--host`) it reads nothing and that part is not judged. The joints-too-tight check reads the joints' torques there as well: from another computer it is skipped.
 
 ## Procedure
 
@@ -36,7 +36,7 @@ cd ~/Desktop/RCB-Runtime && .venv/bin/python3 tools/first_run.py --stages 5
 
 Without stage 0 in the list, stage 0's configuration and robot-service checks still run first: this stage needs them.
 
-The stage begins with *Stage 5: The homed arm* and the line *The arm homed: the gripper closes and opens, and a slow move is stopped part-way.* Its two checks run in this order, and each one starts the same way:
+The stage begins with *Stage 5: The homed arm* and the line *The arm homed: the gripper closes and opens, a slow move is stopped part-way, and all joints turn a little together to find one that is too tight.* Its three checks run in this order, and each one starts the same way:
 
 1. If the arm is DISABLED, the check waits up to 180 s for you to press **Enable** (see Prerequisites).
 2. If the arm is not homed, the step ends with a SKIP. If the robot is in neither IDLE nor EXEC, the step ends with a SKIP. (The gripper step first checks that there is a gripper on CAN.)
@@ -63,10 +63,21 @@ If the robot reports that the close failed, or the close did not finish within 3
 5. J1 moves back to where it started; the check waits up to 60 s, with no Skip offered.
 6. The results appear.
 
+**Joints too tight** (`S5.tight`). The question: *The arm goes to its standby pose; then all joints turn a little together (up to 22.5 deg) and back, twice. Clear the space around the arm and keep a hand on the E-stop.* Then:
+
+1. If the arm is more than 0.5 degrees from its standby pose, it moves there at 10 % speed; the check waits up to 60 s, with no Skip offered.
+2. *EXEC settles before the move*: the check waits 0.5 s in EXEC.
+3. *All joints turn together (1 of 2, out)*: every joint turns the + way at 30 % speed, each by its own amount (on PAR6: J1 10, J2 5, J3 7.5, J4 15, J5 15 and J6 22.5 degrees). When the robot refuses the + way before moving (a joint limit, a safety zone, the arm against itself, or the zone check unavailable), the joints turn the - way instead.
+4. *All joints turn together (1 of 2, back)*: every joint turns back to where it was.
+5. The same again: *(2 of 2, out)* and *(2 of 2, back)*. The four moves take about 10 seconds together; the check waits up to 60 s for each.
+6. The results appear.
+
+A Skip while the joints turn stops the arm where it is and ends the step with a SKIP: nothing is judged, and the arm is not moved back.
+
 Stage 5 is the last stage: after it the run ends and the report is written, also when the stage has a FAIL.
 
 !!! note "Note"
-    During the gripper's moves, J1's return, and the switches between IDLE and EXEC, the check waits for the robot itself, so the dashboard shows no Skip. In the terminal, Ctrl-C there ends the step with the SKIP *skipped by the user (Ctrl-C)*; the step's results so far are not kept, and the run and its report go on. The check then puts the robot back in IDLE: from EXEC the arm first brakes along its path to rest. A command that was still running is cancelled, and the robot then refuses new moves until errors are cleared: press **Clear Errors** before you run stage 5 again.
+    During the gripper's moves, J1's return, the move to the standby pose, and the switches between IDLE and EXEC, the check waits for the robot itself, so the dashboard shows no Skip. In the terminal, Ctrl-C there ends the step with the SKIP *skipped by the user (Ctrl-C)*; the step's results so far are not kept, and the run and its report go on. The check then puts the robot back in IDLE: from EXEC the arm first brakes along its path to rest. A command that was still running is cancelled, and the robot then refuses new moves until errors are cleared: press **Clear Errors** before you run stage 5 again.
 
 ## What each check looks at
 
@@ -90,6 +101,24 @@ J1 starts a normal joint move of **30 deg** at 10 % speed (the robot plans it wi
 | Nothing above | PASS. |
 | The way back | the return move failed or did not finish in 60 s → an extra WARN. |
 
+### Joints too tight `S5.tight`
+
+A joint that is harder to turn than it should be: a belt too tight, a cable that pulls, a bearing pressed together. From its standby pose the arm turns every joint a little the same way at once, at **30 %** speed, and back, **twice**. How far each joint turns is `friction_deg` of `<first_run_move>` in the robot's XML file (on PAR6: J1 **10**, J2 **5**, J3 **7.5**, J4 **15**, J5 **15**, J6 **22.5** deg); a joint without it does not turn and is not judged.
+
+While the joints turn, the check reads each joint's angle, commanded speed and torque from the robot's shared memory. A joint's friction is half the difference between its torque on the way out and on the way back, at the same angles: gravity and the model's errors are the same both ways and drop out. Only the part of each move at a steady speed counts (the joint commanded at **97 %** or more of that move's top speed), and the two rounds are averaged. The result is compared with the joint's usual friction at that speed, from `<friction_coulomb_nm>` and `<friction_viscous_nm_s>` in the robot's XML file.
+
+| Check | Rule |
+|---|---|
+| Nothing to compare | the robot's XML file gives no `friction_deg` or no usual friction → SKIP. |
+| Not on the robot | the joints' torques cannot be read (the check runs on another computer) → SKIP. |
+| No room | refused the + way before moving (`JOINT_LIMIT`, `SELF_COLLISION`, `ZONE_LIMIT`, `ZONE_CHECK_UNAVAILABLE`) → the - way; refused both ways, or any other refusal before the arm has turned 0.5 deg → SKIP. |
+| The moves finish | a move failed or did not finish in 60 s after the arm had turned → FAIL. |
+| Measured | a joint with fewer than **8** steady samples in a move, or whose way out and way back share less than **0.3 deg** → WARN: it could not be measured. |
+| Too tight | a joint's friction is more than **1.5** times its usual friction → WARN, with both values in Nm. |
+| Nothing above | PASS, with each joint's ratio. |
+
+On three PAR6 arms, healthy joints read 0.8 to 1.2 times the usual friction and two stiff joints 1.7 to 2.0. A joint that is too tight is a warning, not a failure.
+
 ## Expected results
 
 A correctly built PAR6 with its gripper on CAN gives:
@@ -97,6 +126,7 @@ A correctly built PAR6 with its gripper on CAN gives:
 - **PASS** `the jaws close`
 - **PASS** `the jaws open`
 - **PASS** `J1 stopped after <moved> of 30 deg and held (drift <drift> deg)` — `<moved>` at least 0.5 and under 29.5, `<drift>` at most 0.5.
+- **PASS** `every joint turns freely: J1 <ratio>, J2 <ratio>, … times the usual friction` — every `<ratio>` at most 1.5.
 
 ## Troubleshooting
 
@@ -132,6 +162,21 @@ In the tables, `<code>` and `<message>` the robot's failure code and text, `<mod
 | **WARN** `J1 did not return to where it started: <error>` | Comes after the stop's own result: the move back failed (`<error>` is the robot's failure) or did not finish within 60 s. J1 stays where it stopped. | — |
 | **SKIP** `J1's move was not possible (<code>): <message>` | The robot refused J1's move, or it failed before the stop: with a code other than the four that make the check try the other way, or on the - way after the + way was refused. | The arm's pose: J1 needs 30 deg of room one way. |
 
+### Joints too tight `S5.tight`
+
+`<n>` is a joint's number, `<ratio>` its friction divided by its usual friction.
+
+| Result | What it means | What to check |
+|---|---|---|
+| **PASS** `every joint turns freely: J1 <ratio>, J2 <ratio>, … times the usual friction` | Every joint's friction was at most 1.5 times its usual friction. | — |
+| **WARN** `J<n> is too tight: <ratio> times the usual friction (<friction> Nm, usually <usual>); the others: …` | That joint's friction was more than 1.5 times its usual friction. Several joints can be named. | the joint's belt too tight: loosen it a little<br>a cable pulled tight or rubbing when the joint turns<br>a bearing or gear pressed together too hard, or a screw that rubs on the part next to it<br>on a cold or brand-new arm: let it move for ten minutes and run this stage again; a joint that stays this stiff needs a look |
+| **WARN** `J<n> could not be measured (it did not turn evenly); the others: …` | That joint gave too few samples at a steady speed, or its way out and its way back did not cover the same angles. | the same four hints as above |
+| **FAIL** `the move did not finish: <reason>` | A move failed, or did not finish within 60 s (the check then stops the arm), after the arm had started to turn. The arm is not moved back. | the dashboard's Errors tab: what stopped the arm<br>the four hints above |
+| **SKIP** `the move was not possible: <reason>` | The robot refused the move both ways, or for another reason, before the arm had turned 0.5 deg. | The arm's pose and what stands near it: every joint needs room for its turn from the standby pose. |
+| **SKIP** `the robot's XML does not say how far to turn the joints, or their usual friction (friction_deg, friction_coulomb_nm)` | The robot's XML file has no `friction_deg`, or no friction values, so there is nothing to compare with. | — |
+| **SKIP** `the joints' live torques cannot be read here: run the check on the robot itself` | The check runs on another computer (`--host`). | Run it on the robot's Raspberry Pi. |
+| **SKIP** `skipped by the user (the arm stopped where it was; not judged)` | You skipped while the joints turned. The arm stopped where it was and is not moved back. | — |
+
 ### Any step of this stage
 
 | Result | What it means | What to check |
@@ -150,4 +195,4 @@ In the tables, `<code>` and `<message>` the robot's failure code and text, `<mod
 
 ## What's next
 
-The run is complete. Read [the report and the support bundle](first-run-check.md#the-report-and-the-support-bundle) for what the check wrote and how to ask for help with it.
+The run is complete. Read [the report and the support bundle](first-run-check.md#the-report-and-the-support-bundle) for what the check wrote and how to ask for help with it. Then set [the drives' own settings](drive-settings.md), which a new drive starts without.

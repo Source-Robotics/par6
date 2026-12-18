@@ -14,6 +14,7 @@ from motion.cartesian_paths import pose_from_xyz_rpy
 from motion.exec_commands import (DEFAULT_PROFILE, MotionOptions, QueuedCommand, blend_problem,
                                   profile_option_problem)
 from motion.reachability import find_reachable_clear, make_starts
+from utility import pd_gains
 from utility.error_catalog import entry as catalog_entry
 from utility.zones import reach_reply, zones_summary
 from motion.trajectory_planner import PlannerError, TrajectoryPlanner
@@ -27,7 +28,7 @@ from utility.kinematics_backend import POSE_CONVENTION, set_kinematics_backend
 from utility.pinocchio_attach import attach_pinocchio
 from utility.robot_factory import create_robot
 
-from .client import RobotClient, _pose_in, _pose_out
+from .client import RobotClient, _pose_in, _pose_out, _whole
 from .commands import generate_id
 from .connection import Connection
 from .exceptions import CommandRejected, MotionFailed, RobotConnectionError, RobotTimeout
@@ -454,6 +455,10 @@ class DryRunRobotClient(RobotClient):
         joint_num = int(config["joint_num"])
         if initial_deg.shape != (joint_num,):
             raise ValueError(f"start_joints needs exactly {joint_num} joint angles in degrees")
+        # the named poses, from the same robot XML command_executor serves them from (2026-11-30)
+        from robotics.named_poses import named_poses_deg
+        self._named_poses = named_poses_deg(config)
+        self._config, self._joint_num = config, joint_num         # set_joint_stiffness: the robot XML's PD gains
 
         robot = create_robot(system["active_robot"], config.get("gripper_name", ""))
         attach_pinocchio(robot)
@@ -487,6 +492,7 @@ class DryRunRobotClient(RobotClient):
         self._mode = "IDLE"
         self._state = "DISABLED"
         self._homed = False
+        self._control_mode = "pid"          # set_exec_control_mode
         self._digital_outputs = {}
         self._setup_events = []
         self._on_error = None
@@ -622,7 +628,7 @@ class DryRunRobotClient(RobotClient):
         del wait
         self._mode = "EXEC"
 
-    def stop(self, wait: bool | None = None) -> None:
+    def stop(self, wait: bool | None = None, *, kind: str | float | None = None) -> None:
         """Cancel every queued move not planned yet, as the robot's stop does.
 
         Each move queued since the program last planned (any wait, `get_joints()`,
@@ -635,6 +641,9 @@ class DryRunRobotClient(RobotClient):
 
         Args:
             wait: Ignored: a dry run has nothing to wait for.
+            kind: Ignored: a dry run does not brake. The live robot takes
+                `"smooth"`, `"quick"`, a number from 0 to 100 between them (0 =
+                smooth, 100 = quick) or `None` (its default).
 
         See also:
             `clear_errors()`, `wait_idle()`
@@ -645,7 +654,7 @@ class DryRunRobotClient(RobotClient):
             >>> robot.plan_summary().errors[-1].code
             'STOPPED'
         """
-        del wait
+        del wait, kind
         # review P4 (2026-11-22): a flush alone dropped those moves (never completed nor failed) and re-planned the
         # next move from the START joints
         stopped = self._planner.stop_pending("motion stopped")       # command_executor._stop_motion's message
@@ -655,8 +664,8 @@ class DryRunRobotClient(RobotClient):
         if self._mode != "EXEC":
             self._mode = "IDLE"
 
-    def pause(self, wait: bool | None = None) -> None:
-        del wait
+    def pause(self, wait: bool | None = None, *, kind: str | float | None = None) -> None:
+        del wait, kind
         return None
 
     def resume(self, wait: bool | None = None) -> None:
@@ -708,6 +717,33 @@ class DryRunRobotClient(RobotClient):
         except ValueError as e:   # as the robot refuses it (2026-11-22: a bare ValueError here)
             raise _rejected("BAD_ARGS", f"set_completion_policy: {e}") from None
         self._record_immediate_event("set_completion_policy", {"policy": value, "kind": "setup"})
+
+    def set_exec_control_mode(self, mode: str) -> Any:
+        """As the robot's (2026-12-16): a setting on the timeline. The plan is the same in PID and in PD control; how far
+        a joint rests off it in PD is the arm's friction, which a dry run does not know."""
+        value = str(mode).strip().lower()
+        if value not in ("pid", "pd"):                          # = command_executor._JOG_CONTROL_MODES
+            raise _rejected("BAD_ARGS", f"set_exec_control_mode: {mode!r} is not one of pid, pd")
+        self._control_mode = value
+        self._record_immediate_event("set_exec_control_mode", {"mode": value, "kind": "setup"})
+
+    def set_joint_stiffness(self, joint: int, stiffness: float | None = None, damping: float | None = None) -> dict:
+        """As the robot's (2026-12-16): the same ranges, from this robot's XML, and the same answer; a setting on the
+        timeline."""
+        number = _whole(joint, "joint")
+        try:
+            if not 1 <= number <= self._joint_num:
+                raise ValueError(f"a joint number 1-{self._joint_num}")
+            if stiffness is None and damping is not None:
+                raise ValueError("a damping comes with a stiffness")
+            facts = pd_gains.facts(self._config, self._joint_num)
+            k, d = ((facts["k"][number - 1], facts["d"][number - 1]) if stiffness is None else
+                    pd_gains.checked(facts, number - 1, float(stiffness), None if damping is None else float(damping)))
+        except ValueError as e:
+            raise _rejected("BAD_ARGS", f"set_joint_stiffness: expected {e}") from None
+        answer = {"stiffness": round(float(k), 4), "damping": round(float(d), 4)}
+        self._record_immediate_event("set_joint_stiffness", {"joint": number, **answer, "kind": "setup"})
+        return answer
 
     def plan_summary(self) -> DryRunPlan:
         """Plan everything queued and return the whole preview so far.
@@ -1040,7 +1076,12 @@ class DryRunRobotClient(RobotClient):
         """As the robot's (review P8, 2026-11-22): the session's speed, blend, profile, IK solver, completion policy."""
         d = self._defaults
         return {"speed": float(d.speed), "blend": float(d.blend), "profile": d.profile, "ik_solver": d.ik_solver,
-                "completion_policy": d.completion_policy}
+                "completion_policy": d.completion_policy, "control_mode": self._control_mode}
+
+    def get_named_poses(self) -> dict:
+        """As the robot's (2026-11-30): its named poses from the robot XML, {name: [deg, one per joint]}.
+        move_to_named_pose() is the live client's: this table + this client's move_joints()."""
+        return {k: list(v) for k, v in self._named_poses.items()}
 
     def wait(self, predicate: Callable[[dict], bool], timeout: float | None = None, what: str = 'wait') -> None:
         del timeout

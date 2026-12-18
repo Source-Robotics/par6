@@ -5,8 +5,8 @@
     and the dashboard has no login at all: anyone who can open it can enable the arm, jog it, run programs and change
     settings. Run the robot on an isolated network: the robot, its control PC and nothing else, on a switch of their
     own or a direct cable. Never open ports 8081, 29000, 30001, 30003, 30004 or 30050 to a shared network, and never to
-    the internet. The camera server and the recorder link check no address and have no login, and the telemetry goes
-    to the whole network as shipped: anyone on the network can see the wrist camera's pictures and the arm's state.
+    the internet. The camera server and the recorder link check no address and have no login: anyone on the
+    network can see the wrist camera's pictures and the arm's state.
 
 ## The ports
 
@@ -16,7 +16,7 @@
 | Real-time command stream (UDP) | 30001 | the paired PC, checked by its address |
 | Real-time state stream (UDP) | sent to port 30002 of the paired PC | |
 | Soft real-time stream over TCP: commands in, state out (SOFT_RTI) | 30003 | the paired PC, checked by its address |
-| Telemetry (UDP) | sent from port 30030 to port 30003 of the telemetry destination: every device on the network as shipped, or one PC | anyone it reaches can read it |
+| Telemetry (UDP) | sent from port 30030 to port 30003 of the telemetry destination: the robot itself as shipped, or the PC that asks for it | anyone it reaches can read it |
 | Recorder link: every tick's telemetry packet (TCP) | 30004 | anyone who can reach it, one program at a time |
 | Camera server: the wrist camera's pictures (HTTP, see [Camera stream](../../programming/03-tcp-ip/camera.md)) | 30050 | anyone who can reach it, up to 8 at a time |
 | Dashboard (HTTP) | 8081 | anyone who can reach it |
@@ -39,15 +39,17 @@ sudo systemctl restart autorun.service
 on an isolated network only. The real-time stream needs no entry: it follows the address of the PC's command
 connection.
 
-The telemetry goes to every device on the network as shipped. To send it to one PC only, which spares a Wi-Fi
-network 250 packets a second, set that PC's address in the runtime's `config/system.xml` and restart the service
-(home the arm again afterwards):
+The telemetry stays on the robot as shipped. A program on a PC asks for it when it connects
+([`subscribe_telemetry()`](../../programming/commands/diagnostics/subscribe_telemetry.md)) and gets it for as long
+as it is connected, so nothing has to be set here. To send it to one PC always, set that PC's address in the
+runtime's `config/system.xml` and restart the service (home the arm again afterwards):
 
 ```xml
 <telemetry format="binary" destination="192.168.0.42"/>
 ```
 
-`destination="broadcast"` sends to every device again. While the runtime runs,
+`destination="broadcast"` sends to every device on the network, 250 packets a second: only on a wired network with
+no Wi-Fi on it, because a Wi-Fi router can lose its 2.4 GHz network under that load. While the runtime runs,
 [`set_telemetry_destination()`](../../programming/commands/diagnostics/set_telemetry_destination.md) changes it until
 the next restart. The recorder link and the real-time state stream do not depend on it. More in
 [Telemetry stream](../../programming/03-tcp-ip/monitoring.md).

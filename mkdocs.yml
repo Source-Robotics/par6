@@ -306,6 +306,7 @@ nav:
           - "Step 4: Joint test moves": par6/building/step-4-joint-test.md
           - "Step 5: The first homing": par6/building/step-5-homing.md
           - "Step 6: The homed arm": par6/building/step-6-homed-arm.md
+          - The drives' own settings: par6/building/drive-settings.md
       - Appendix:
           - EMC test results: par6/appendices/emc-test-results.md
           - Letter of volatility: par6/appendices/letter-of-volatility.md
@@ -483,6 +484,7 @@ nav:
               - move_spline: programming/commands/motion/move_spline.md
               - move_spline_rel_world: programming/commands/motion/move_spline_rel_world.md
               - move_spline_rel_tool: programming/commands/motion/move_spline_rel_tool.md
+              - move_to_named_pose: programming/commands/motion/move_to_named_pose.md
               - delay: programming/commands/motion/delay.md
           - Robot control:
               - programming/commands/robot-control/index.md
@@ -523,6 +525,8 @@ nav:
               - set_blending: programming/commands/motion-settings/set_blending.md
               - set_ik_solver: programming/commands/motion-settings/set_ik_solver.md
               - set_completion_policy: programming/commands/motion-settings/set_completion_policy.md
+              - set_exec_control_mode: programming/commands/motion-settings/set_exec_control_mode.md
+              - set_joint_stiffness: programming/commands/motion-settings/set_joint_stiffness.md
               - get_motion_settings: programming/commands/motion-settings/get_motion_settings.md
           - Jogging:
               - programming/commands/jogging/index.md
@@ -565,6 +569,7 @@ nav:
               - get_status: programming/commands/status/get_status.md
               - errors: programming/commands/status/errors.md
               - is_reachable: programming/commands/status/is_reachable.md
+              - get_named_poses: programming/commands/status/get_named_poses.md
               - get_health: programming/commands/status/get_health.md
               - get_hardware: programming/commands/status/get_hardware.md
               - get_versions: programming/commands/status/get_versions.md
@@ -579,6 +584,7 @@ nav:
               - set_friction_comp: programming/commands/safety-and-dynamics/set_friction_comp.md
               - set_payload: programming/commands/safety-and-dynamics/set_payload.md
               - set_collision_detection: programming/commands/safety-and-dynamics/set_collision_detection.md
+              - set_safety_check: programming/commands/safety-and-dynamics/set_safety_check.md
               - get_zones: programming/commands/safety-and-dynamics/get_zones.md
               - reload_zones: programming/commands/safety-and-dynamics/reload_zones.md
               - get_joint_walls: programming/commands/safety-and-dynamics/get_joint_walls.md
@@ -599,6 +605,7 @@ nav:
               - rti_set_command_timeout: programming/commands/real-time-interface/rti_set_command_timeout.md
               - rti_set_gravity_comp: programming/commands/real-time-interface/rti_set_gravity_comp.md
               - rti_set_dynamics_ff: programming/commands/real-time-interface/rti_set_dynamics_ff.md
+              - rti_set_control_mode: programming/commands/real-time-interface/rti_set_control_mode.md
               - rti_set_servo_generator: programming/commands/real-time-interface/rti_set_servo_generator.md
               - rti_set_min_duration: programming/commands/real-time-interface/rti_set_min_duration.md
               - rti_set_pace: programming/commands/real-time-interface/rti_set_pace.md
@@ -629,12 +636,19 @@ nav:
               - set_recipe: programming/commands/diagnostics/set_recipe.md
               - reload_recipes: programming/commands/diagnostics/reload_recipes.md
               - set_telemetry_destination: programming/commands/diagnostics/set_telemetry_destination.md
+              - subscribe_telemetry: programming/commands/diagnostics/subscribe_telemetry.md
+              - unsubscribe_telemetry: programming/commands/diagnostics/unsubscribe_telemetry.md
               - set_telemetry_format: programming/commands/diagnostics/set_telemetry_format.md
               - reload_filters: programming/commands/diagnostics/reload_filters.md
               - identify_arm: programming/commands/diagnostics/identify_arm.md
               - write_drive_parameter: programming/commands/diagnostics/write_drive_parameter.md
               - save_drive_config: programming/commands/diagnostics/save_drive_config.md
               - save_drive_parameter_to_xml: programming/commands/diagnostics/save_drive_parameter_to_xml.md
+              - start_drive_capture: programming/commands/diagnostics/start_drive_capture.md
+              - get_drive_capture: programming/commands/diagnostics/get_drive_capture.md
+              - write_encoder_table: programming/commands/diagnostics/write_encoder_table.md
+              - read_encoder_table: programming/commands/diagnostics/read_encoder_table.md
+              - get_encoder_table: programming/commands/diagnostics/get_encoder_table.md
               - set_sound: programming/commands/diagnostics/set_sound.md
       - Reference:
           - Error and event codes: programming/references/error-codes.md
