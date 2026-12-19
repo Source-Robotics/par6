@@ -1,1 +1,1 @@
-RCB-Runtime v5.0.0 (19de931544c8), copied by tools/sync_runtime.py. Do not edit.
+RCB-Runtime v5.2.0 (88d4feb44aef), copied by tools/sync_runtime.py. Do not edit.

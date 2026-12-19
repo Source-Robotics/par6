@@ -32,13 +32,19 @@ git checkout v<!-- version: runtime -->
 ```
 
 `git checkout` picks the release these pages describe. The installer asks before it installs packages with apt, makes
-the environment `.venv` from `requirements.txt`, creates the folders `logs/` and `temp_data/`, downloads the
-[PAR6 description package](../../simulation/description-package.md) (the arm's models, about 9 MB) in the version
-this runtime is made for and puts it next to the runtime's folder, and runs the system check
-`scripts/check_system.py`. It does not set up the service; [Step 4](step-4-service.md) does.
+the environment `.venv` from `requirements.txt`, creates the folders `logs/` and `temp_data/`, and runs the system
+check `scripts/check_system.py`. It does not set up the service; [Step 4](step-4-service.md) does.
 
-The dashboard uses the description package to show the gripper's jaws; the arm works without it. If the download
-fails, the installer warns and goes on. Get the package later with `.venv/bin/python scripts/get_description.py`.
+On the control box (Linux on a 64-bit ARM processor, with Python 3.11) the installer holds every package to the
+version in `requirements-lock.txt`, which is the set the release was tested with. On any other machine it installs the
+versions `requirements.txt` names and, for the packages that file does not name, the newest that fit, and says so.
+
+The robot's models come with the other packages: `requirements.txt` names the
+[description package](../../simulation/description-package.md) `source-robotics-descriptions` in the version this
+runtime is made for. The installer downloads about 52 MB for it. The dashboard uses the models to show the gripper's
+jaws; the arm works without them. When the package is missing, the system check says so; install it with
+`.venv/bin/python -m pip install -r requirements.txt`. Up to runtime 5.1, the installer put the models in a folder
+`PAR6 Description` next to the runtime's folder instead. Runtime 5.2 no longer reads that folder.
 
 The robot runs on `.venv`, and so do the tests and the tools. To see its packages, use
 `.venv/bin/python -m pip list`; a plain `python3 -m pip list` shows the system's packages, which the robot does not

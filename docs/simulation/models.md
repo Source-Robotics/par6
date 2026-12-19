@@ -17,8 +17,8 @@ them matches the real arm.
 |---|---|---|---|---|
 | PAR6 with flange, MSG gripper or SSG48 gripper | [CAD files](../par6/cad-files.md) | `par6_urdf.zip` | `par6_mujoco.zip` | included in both packages |
 
-Package version 3.0.0 (see the package changelog). The three tool variants share one set of link meshes; only the
-end-effector geometry differs. Joint directions follow the real hardware: positive in the model is positive on the
+Package version 3.1.0 (see the package changelog). In Python, `pip install source-robotics-descriptions` installs
+every model at once. The three tool variants share one set of link meshes; only the end-effector geometry differs. Joint directions follow the real hardware: positive in the model is positive on the
 arm. [Details](description-package.md)
 
 ## Accessories

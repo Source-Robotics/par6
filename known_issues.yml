@@ -18,16 +18,16 @@
 # (test F6): when runtime.tag changes, check every runtime issue against the new release, then change it here.
 
 components:
-  runtime: {name: Runtime (the control box's software), version: "5.0.0"}
+  runtime: {name: Runtime (the control box's software), version: "5.2.0"}
   control_box_pcb: {name: Control box mainboard, version: "PCB v1"}
   beta_mainboard: {name: Control box mainboard of the beta batch, version: "the beta boards"}
 
 issues:
-  # RCB-Runtime v5.0.0 (re-checked 2026-12-18; recorded on v1.1.1), README.md: "Quick Install", NOT PROPERLY TESTED YET.
+  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), README.md: "Quick Install", NOT PROPERLY TESTED YET.
   - id: KI-1
     component: runtime
     summary: The installation has not been repeated on a clean machine. It is written from how the reference robot
-      was set up, and a package the robot needs may still be missing from `requirements.txt`.
+      was set up, and a package the robot needs may still be missing from the runtime's package lists.
     workaround: Do every step's check. `bash scripts/setup_system.sh --check` imports the runtime's main packages and
       names any that fail; report a missing one.
     page: rcb/05-software-setup/step-3-install.md
@@ -35,7 +35,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v5.0.0 (re-checked 2026-12-18; recorded on v1.1.1), README.md "Python 3.11, not 3.12"; scripts/install.sh (PYTHON_BIN, the >= 3.11 gate).
+  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), README.md "Python 3.11, not 3.12"; scripts/install.sh (PYTHON_BIN, the >= 3.11 gate).
   - id: KI-2
     component: runtime
     summary: "`scripts/install.sh` builds its environment with whatever `python3` is and accepts Python 3.12, Ubuntu
@@ -47,7 +47,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v5.0.0 (re-checked 2026-12-18; recorded on v1.1.1), README.md "Device permissions and sudo"; scripts/check_system.py (required=False).
+  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), README.md "Device permissions and sudo"; scripts/check_system.py (required=False).
   - id: KI-3
     component: runtime
     summary: "`scripts/check_system.py`, which the installer runs, reports missing rights to the UART, the I2C device
@@ -60,22 +60,29 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v5.0.0 (re-checked 2026-12-18; recorded on v1.1.1), README.md "Security Model". 5.0.0: the UDP telemetry
-  # stays on the robot as shipped (KI-8), so the summary no longer says it goes to every device.
+  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), README.md "Security Model". 5.0.0: the UDP telemetry
+  # stays on the robot as shipped (KI-8), so the summary no longer says it goes to every device. 5.1.0: on the card
+  # image the dashboard also answers on port 80 (the image's nftables redirect); its System Info tab changes the
+  # box's network setting and Wi-Fi hotspot (gui_network_card.py) and installs updates and saves (gui_update_card.py,
+  # gui_box_save.py); every card image starts with one login password, SSH password login on (utility/box_password.py,
+  # gui_password.py).
   - id: KI-4
     component: runtime
     summary: No authentication. The command port (29000) and the real-time port (30001) check only the sender's IP
-      address, which can be faked; the dashboard (8081) has no login; the camera server (30050) and the telemetry
-      link (30004) serve anyone who connects; any program that can connect to the command port can have the UDP
-      telemetry sent to its own address.
-    workaround: Run the robot on an isolated network, the robot and its control PC only. Never open ports 8081, 29000,
-      30001, 30004 or 30050 to a shared network or the internet.
+      address, which can be faked; the dashboard (8081, and 80 on the card image) has no login, and it can also
+      install an update, put a save back, change the box's network setting and switch its Wi-Fi hotspot; the camera
+      server (30050) and the telemetry link (30004) serve anyone who connects; any program that can connect to the
+      command port can have the UDP telemetry sent to its own address. A box made from the card image starts with the
+      same login password as every other, and SSH login with a password is on.
+    workaround: Run the robot on an isolated network, the robot and its control PC only. Never open ports 80, 8081,
+      29000, 30001, 30004 or 30050 to a shared network or the internet. On a box made from the card image, change the
+      login password first (the red banner on the dashboard).
     page: rcb/05-software-setup/step-5-network.md
     title: "Step 5: Network"
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v5.0.0 (re-checked 2026-12-18; recorded on v1.1.1), CHANGELOG.md 0.9.0 "Known limitations" and README.md "Hardware versions"; hardware/control_box.py;
+  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), CHANGELOG.md 0.9.0 "Known limitations" and README.md "Hardware versions"; hardware/control_box.py;
   # config/system.xml.
   - id: KI-5
     component: runtime
