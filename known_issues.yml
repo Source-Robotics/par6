@@ -18,12 +18,12 @@
 # (test F6): when runtime.tag changes, check every runtime issue against the new release, then change it here.
 
 components:
-  runtime: {name: Runtime (the control box's software), version: "5.2.0"}
+  runtime: {name: Runtime (the control box's software), version: "5.2.1"}
   control_box_pcb: {name: Control box mainboard, version: "PCB v1"}
   beta_mainboard: {name: Control box mainboard of the beta batch, version: "the beta boards"}
 
 issues:
-  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), README.md: "Quick Install", NOT PROPERLY TESTED YET.
+  # RCB-Runtime v5.2.1 (re-checked 2026-12-20; recorded on v1.1.1), README.md: "Quick Install", NOT PROPERLY TESTED YET.
   - id: KI-1
     component: runtime
     summary: The installation has not been repeated on a clean machine. It is written from how the reference robot
@@ -35,7 +35,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), README.md "Python 3.11, not 3.12"; scripts/install.sh (PYTHON_BIN, the >= 3.11 gate).
+  # RCB-Runtime v5.2.1 (re-checked 2026-12-20; recorded on v1.1.1), README.md "Python 3.11, not 3.12"; scripts/install.sh (PYTHON_BIN, the >= 3.11 gate).
   - id: KI-2
     component: runtime
     summary: "`scripts/install.sh` builds its environment with whatever `python3` is and accepts Python 3.12, Ubuntu
@@ -47,7 +47,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), README.md "Device permissions and sudo"; scripts/check_system.py (required=False).
+  # RCB-Runtime v5.2.1 (re-checked 2026-12-20; recorded on v1.1.1), README.md "Device permissions and sudo"; scripts/check_system.py (required=False).
   - id: KI-3
     component: runtime
     summary: "`scripts/check_system.py`, which the installer runs, reports missing rights to the UART, the I2C device
@@ -60,7 +60,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), README.md "Security Model". 5.0.0: the UDP telemetry
+  # RCB-Runtime v5.2.1 (re-checked 2026-12-20; recorded on v1.1.1), README.md "Security Model". 5.0.0: the UDP telemetry
   # stays on the robot as shipped (KI-8), so the summary no longer says it goes to every device. 5.1.0: on the card
   # image the dashboard also answers on port 80 (the image's nftables redirect); its System Info tab changes the
   # box's network setting and Wi-Fi hotspot (gui_network_card.py) and installs updates and saves (gui_update_card.py,
@@ -82,7 +82,7 @@ issues:
     status: open
     since: 2026-11-04
 
-  # RCB-Runtime v5.2.0 (re-checked 2026-12-19; recorded on v1.1.1), CHANGELOG.md 0.9.0 "Known limitations" and README.md "Hardware versions"; hardware/control_box.py;
+  # RCB-Runtime v5.2.1 (re-checked 2026-12-20; recorded on v1.1.1), CHANGELOG.md 0.9.0 "Known limitations" and README.md "Hardware versions"; hardware/control_box.py;
   # config/system.xml.
   - id: KI-5
     component: runtime

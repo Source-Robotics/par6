@@ -72,7 +72,7 @@ Enable the arm. In the **Mastering** tab, in the **Motor angle** card, do this f
 1. Press **Calibrate…**, read which way the joint will move, and press **Start**. It takes 1 to 3 minutes. If it
    offers **Save to the drive**, press it.
 2. Enable the arm again and press **Table…**. It takes about 2 minutes. If it offers **Save to the drive**, press
-   it.
+   it. While the table is being written to the drive, **Enable** is refused: enable the arm once the write has ended.
 
 When a joint is already good, there is nothing to save.
 
