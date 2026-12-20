@@ -17797,7 +17797,7 @@
 <div class="cmd-facts">
 <p><span class="fact q">Runs at once</span> <span class="fact">Any mode</span> <span class="fact">Takes control</span></p>
 </div>
-<p>Save one of the gains or limits the robot sends to its config file. For the values the robot sends every drive from its configuration at start: the gains (8 to 14), the velocity, current and voltage limits (15 to 17), and a joint's speed estimate (51, in hertz) and its kind (50: 0, 1 or 2, as <a href="../set_pid_gains/"><code>set_pid_gains()</code></a>'s <code>speed_est_kind</code>); the gripper's file has neither. The value is written into that joint's entry in the robot's XML file, or the gripper's file, changing only that number: every comment stays. A copy of the file is kept in <code>temp_data/xml_backups/</code> first, and the file is read again to check that only that value changed. The robot uses it from its next start; <a href="../set_pid_gains/"><code>set_pid_gains()</code></a> applies a joint's value now. It works in any mode.</p>
+<p>Save one of the gains or limits the robot sends to its config file. For the values the robot sends every drive from its configuration at start: the gains (8 to 14), the velocity, current and voltage limits (15 to 17), and a joint's speed estimate (51, in hertz) and its kind (50: 0, 1 or 2, as <a href="../set_pid_gains/"><code>set_pid_gains()</code></a>'s <code>speed_est_kind</code>); the gripper's file has neither. The value is written into that joint's entry in the robot's XML file, or the gripper's file, changing only that number: every comment stays. A copy of the file is kept in <code>temp_data/xml_backups/</code> first, never over another copy. The file is then read again and checked as the robot checks it at start: if more than that value changed, or the check finds an error the file did not have before, or anything fails after the write, the file is put back as it was. The robot uses it from its next start; <a href="../set_pid_gains/"><code>set_pid_gains()</code></a> applies a joint's value now. It works in any mode.</p>
 <h2 id="syntax">Syntax<a class="headerlink" href="#syntax" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">robot</span><span class="o">.</span><span class="n">save_drive_parameter_to_xml</span><span class="p">(</span><span class="n">drive</span><span class="p">,</span> <span class="n">number</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
 </span></code></pre></div>
@@ -17828,7 +17828,7 @@
 <td><code>value</code></td>
 <td><code>float</code></td>
 <td><em>required</em></td>
-<td>Its new value, in the drive's own units as in the file. The limits, the speed estimate and its kind are written as whole numbers.</td>
+<td>Its new value, in the drive's own units as in the file. The limits, the speed estimate and its kind are written as whole numbers: a velocity or current limit that rounds to 0 is refused, and so is a voltage limit that rounds to 0 (0 means no limit: give 0 for that).</td>
 </tr>
 </tbody>
 </table>
@@ -17851,7 +17851,7 @@ Raise one only within what the joint's motor and drive are made for.</p>
 <ul>
 <li><a href="../../../references/error-codes/#6101-control_held"><strong>[6101]</strong></a> Control held by another client — another client holds control; the message names it</li>
 <li><a href="../../../references/error-codes/#6003-bad_args"><strong>[6003]</strong></a> Invalid arguments — no such drive, a parameter not sent from the file (50 and 51 for the gripper), or a value out of range</li>
-<li><a href="../../../references/error-codes/#6013-internal"><strong>[6013]</strong></a> Internal error — the file could not be written, or reading it again found another change; the file is then put back as it was</li>
+<li><a href="../../../references/error-codes/#6013-internal"><strong>[6013]</strong></a> Internal error — the file could not be written, or reading it again found another change or a new error, or failed; the file is then put back as it was (if even that fails, the message names the backup that holds it)</li>
 </ul>
 <p>In Python, a code above raises <code>CommandRejected</code>; its <code>number</code> is the code. The call raises:</p>
 <ul>

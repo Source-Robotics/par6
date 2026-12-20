@@ -17842,9 +17842,10 @@
 <h2 id="further-details">Further details<a class="headerlink" href="#further-details" title="Permanent link">&para;</a></h2>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code>predicate</code> gets a copy of the status, and the client takes in no new
-status until it returns: keep it short, and do not send commands from
-it. An exception it raises ends the wait and reaches the caller.</p>
+<p><code>predicate</code> gets its own copy of the status, and the client takes in
+no new status until it returns: keep it short, and do not send
+commands from it. An exception it raises ends the wait and reaches
+the caller.</p>
 </div>
 <h2 id="exceptions">Exceptions<a class="headerlink" href="#exceptions" title="Permanent link">&para;</a></h2>
 <ul>
