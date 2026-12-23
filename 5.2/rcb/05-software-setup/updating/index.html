@@ -18217,7 +18217,7 @@
 
 
 <h1 id="updating-the-runtime">Updating the runtime<a class="headerlink" href="#updating-the-runtime" title="Permanent link">&para;</a></h1>
-<p>This page brings a robot to runtime 5.2.1. How you update depends on the version the robot runs
+<p>This page brings a robot to runtime 5.2.2. How you update depends on the version the robot runs
 now. To find it, open the dashboard's <strong>System Info</strong> tab and look at <strong>Runtime</strong> in the <strong>Versions</strong> card.</p>
 <table>
 <thead>
@@ -18458,18 +18458,18 @@ reboot, or <code>sudo systemctl restart autorun.service</code> (with the arm par
 <li>
 <p><strong>If there are no such lines:</strong></p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>git<span class="w"> </span>fetch<span class="w"> </span>--tags
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>git<span class="w"> </span>checkout<span class="w"> </span>v5.2.1
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>git<span class="w"> </span>checkout<span class="w"> </span>v5.2.2
 </span></code></pre></div>
 <p><strong>If there are</strong>, keep your changes and put them back on top of the new version:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>git<span class="w"> </span>diff<span class="w"> </span>&gt;<span class="w"> </span>~/my_changes.txt
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>git<span class="w"> </span>stash
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>git<span class="w"> </span>fetch<span class="w"> </span>--tags
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>git<span class="w"> </span>checkout<span class="w"> </span>v5.2.1
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>git<span class="w"> </span>checkout<span class="w"> </span>v5.2.2
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>git<span class="w"> </span>stash<span class="w"> </span>pop
 </span></code></pre></div>
 <p>If the last command prints <code>CONFLICT</code>, you and the update changed the same line. Take the new version of each file
 it names, for example:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>v5.2.1<span class="w"> </span>--<span class="w"> </span>config/system.xml
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>git<span class="w"> </span>checkout<span class="w"> </span>v5.2.2<span class="w"> </span>--<span class="w"> </span>config/system.xml
 </span></code></pre></div>
 <p>Then open the file and enter your own settings again. <code>~/my_changes.txt</code> lists them. Do not copy your old file
 over the new one: it would bring old settings back.</p>
@@ -18490,7 +18490,7 @@ over the new one: it would bring old settings back.</p>
 </ol>
 <p>From 5.1 on, the robot can take its next updates <a href="#from-the-dashboard">from the dashboard</a>.</p>
 <h2 id="from-420">From 4.2.0<a class="headerlink" href="#from-420" title="Permanent link">&para;</a></h2>
-<p>These steps take a PAR6 from runtime 4.2.0 to 5.2.1. The update brings higher and measured joint
+<p>These steps take a PAR6 from runtime 4.2.0 to 5.2.2. The update brings higher and measured joint
 speeds, gentler stops, PD control, and new drive firmware that makes the motors run stronger and smoother. Because
 the robot moves differently afterwards, read <a href="#check-your-own-programs">Check your own programs</a> before you run a
 program.</p>
@@ -18621,7 +18621,7 @@ does not know about other objects near it.</p>
 <p><code>DRIVE_SETTING_WARNING</code> is gone. If a joint still shows it, <code>logs/RTI.log</code> names the value that is missing.</p>
 </div>
 <h3 id="7-update-your-pc">7. Update your PC<a class="headerlink" href="#7-update-your-pc" title="Permanent link">&para;</a></h3>
-<p>If you control the robot from a PC, update the copy of the runtime there to 5.2.1 too. This is
+<p>If you control the robot from a PC, update the copy of the runtime there to 5.2.2 too. This is
 not optional: the Python client of 4.2.0 refuses to connect to the updated robot with <code>VersionMismatch</code>, because a
 normal stop now means something else (see <a href="#stops">Stops</a>).</p>
 <h2 id="check-your-own-programs">Check your own programs<a class="headerlink" href="#check-your-own-programs" title="Permanent link">&para;</a></h2>
