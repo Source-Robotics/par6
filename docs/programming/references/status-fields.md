@@ -35,6 +35,7 @@ The robot sends its status to every connected client whenever a field changes, c
 | `exec_paused` | The EXEC program is paused. | 1 / 0 |
 | `exec_settling` | EXEC waits for the arm to settle at the end of a move. | 1 / 0 |
 | `exec_stopping` | EXEC brakes for a stop. | 1 / 0 |
+| `speed_override` | The speed override asked for with `set_speed_override()`: the share of its planned speed every queued move plays at. | %, 1 to 100 |
 | `exec_completion_policy` | When a move counts as complete. | `"commanded"`, `"settled"`, `"strict"` |
 | `recipe` | The active telemetry recipe. | text |
 | `recipes` | The recipe files on the robot. | list of text |
@@ -67,13 +68,14 @@ The robot sends its status to every connected client whenever a field changes, c
 ## get_status()
 
 `get_status()` asks the robot and returns `mode`, `state`, `homed`, `rti_alive`, `homing_question`,
-`motion_settings`, `runtime_version`, `protocols`, `exec_paused`, `exec_settling`, `exec_stopping` and
-`exec_completion_policy` as above, and:
+`motion_settings`, `runtime_version`, `protocols`, `exec_paused`, `exec_settling`, `exec_stopping`,
+`speed_override` and `exec_completion_policy` as above, and:
 
 | Field | Meaning | Unit or values |
 |---|---|---|
 | `pose_angles` | The convention of pose angles. | `"xyz-mobile"`: see [Pose and angles](../02-basic-theory/pose-and-angles.md) |
 | `error_active` | The same as `err`. | true / false |
+| `exec_rate` | The rate queued moves play at right now. It follows `speed_override` / 100 once the arm has slowed down or sped up along its path, and goes to 0 during a pause or a stop. | 0 (stopped) to 1 (as planned) |
 | `safety_violation` | The same as `safety`. | true / false |
 | `software_estop` | The same as `estop`. | true / false |
 | `planner` | The planner fields of the stream in one block, `default_ik_solver` and `default_fk_jacobian_backend` included. | |

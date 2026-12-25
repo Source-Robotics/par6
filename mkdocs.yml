@@ -498,6 +498,7 @@ nav:
               - stop: programming/commands/robot-control/stop.md
               - pause: programming/commands/robot-control/pause.md
               - resume: programming/commands/robot-control/resume.md
+              - set_speed_override: programming/commands/robot-control/set_speed_override.md
               - safety_stop: programming/commands/robot-control/safety_stop.md
               - release_safety_stop: programming/commands/robot-control/release_safety_stop.md
               - enter_flashing_mode: programming/commands/robot-control/enter_flashing_mode.md

@@ -4,8 +4,8 @@ status: draft
 
 # Robot control commands
 
-The commands that switch the motors on and off, home the arm, change the robot's mode, stop or pause a program, and
-decide which client controls the robot.
+The commands that switch the motors on and off, home the arm, change the robot's mode, stop, pause or slow down a
+program, and decide which client controls the robot.
 
 All robot control commands:
 

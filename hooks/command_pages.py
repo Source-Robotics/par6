@@ -49,7 +49,7 @@ GROUPS_MOTION = ["move_joints", "move_pose", "move_linear", "move_linear_rel_wor
                  "move_arc", "move_arc_rel_world", "move_arc_rel_tool", "move_circle", "move_circle_rel_world",
                  "move_circle_rel_tool", "move_spline", "move_spline_rel_world", "move_spline_rel_tool", "move_to_named_pose", "delay"]
 GROUPS_ROBOT_CONTROL = ["enable", "disable", "home", "clear_errors", "enter_idle_mode", "enter_exec_mode",
-                        "enter_jog_mode", "stop", "pause", "resume", "safety_stop", "release_safety_stop",
+                        "enter_jog_mode", "stop", "pause", "resume", "set_speed_override", "safety_stop", "release_safety_stop",
                         "enter_flashing_mode", "exit_flashing_mode", "take_control", "release_control",
                         "control_holder", "holds_control", "set_force_confirm", "accept_homing_reference",
                         "apply_mastering"]
