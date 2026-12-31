@@ -56,7 +56,7 @@ GROUPS_ROBOT_CONTROL = ["enable", "disable", "home", "clear_errors", "enter_idle
 GROUPS_WAITING = ["wait_idle", "wait_motion_complete", "wait_mode", "wait_homed", "wait_enabled", "wait_error_reset",
                   "wait"]
 GROUPS_MOTION_SETTINGS = ["set_joint_speed", "set_profile", "set_blending", "set_ik_solver", "set_completion_policy", "set_exec_control_mode", "set_joint_stiffness", "get_motion_settings"]
-GROUPS_JOGGING = ["jog", "jog_stop", "set_jog_accel", "set_jog_profile", "set_jog_jerk_factor", "set_jog_control_mode", "jog_alive"]
+GROUPS_JOGGING = ["jog", "jog_cartesian", "jog_stop", "set_jog_accel", "set_jog_profile", "set_jog_jerk_factor", "set_jog_control_mode", "jog_alive"]
 GROUPS_GRIPPER = ["open_gripper", "close_gripper", "move_gripper", "wait_gripper_move_complete", "wait_holding_part",
                   "wait_released_part", "gripper_result", "calibrate_gripper", "set_gripper_ctrl_mode", "set_gripper", "begin_gripper_change", "end_gripper_change", "store_gripper_tool_id"]
 GROUPS_IO = ["set_digital_output", "get_digital_input", "beep", "play_tune", "play_sound"]

@@ -296,14 +296,14 @@ the warning `DRIVE_SETTING_WARNING`. That is expected, and the next steps clear 
 
 Keep the arm disabled. In the **Drive parameters** tab, under **Change a value**:
 
-| Drive | Parameter 105 | Parameter 104 | Parameter 101 |
-|---|---|---|---|
-| J1 | 1 | leave at 0 | 57700 |
-| J2 | 1 | leave at 0 | 112600 |
-| J3 | 1 | leave at 0 | 90600 |
-| J4 | 1 | leave at 0 | 88300 |
-| J5 | 1 | 200 | 88300 |
-| J6 | 1 | leave at 0 | 112600 |
+| Drive | Parameter 105 | Parameter 104 |
+|---|---|---|
+| J1 | 1 | leave at 0 |
+| J2 | 1 | leave at 0 |
+| J3 | 1 | leave at 0 |
+| J4 | 1 | leave at 0 |
+| J5 | 1 | 200 |
+| J6 | 1 | leave at 0 |
 
 For each joint:
 
@@ -313,8 +313,8 @@ For each joint:
    goes off.
 
 Parameter 105 stops a joint from swinging past its position after a push. Parameter 104 keeps J5's motor from losing
-its grip under load. Parameter 101 is the drive's own speed limit for PD control and freedrive: the drive holds a
-joint back before the robot would have to stop with an error.
+its grip under load. The drive's own speed limit for PD control and freedrive (parameter 101) needs nothing from
+you: since runtime 5.4 the robot sends it to every drive at each start.
 
 The gripper needs nothing here.
 

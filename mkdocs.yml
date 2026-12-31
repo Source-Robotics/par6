@@ -532,6 +532,7 @@ nav:
           - Jogging:
               - programming/commands/jogging/index.md
               - jog: programming/commands/jogging/jog.md
+              - jog_cartesian: programming/commands/jogging/jog_cartesian.md
               - jog_stop: programming/commands/jogging/jog_stop.md
               - set_jog_accel: programming/commands/jogging/set_jog_accel.md
               - set_jog_profile: programming/commands/jogging/set_jog_profile.md

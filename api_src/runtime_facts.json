@@ -123,6 +123,11 @@
     "jog_alive": [
       "BAD_ARGS"
     ],
+    "jog_cartesian": [
+      "BAD_ARGS",
+      "RTI_NOT_RUNNING",
+      "RTI_REFUSED"
+    ],
     "jog_stop": [
       "RTI_NOT_RUNNING"
     ],
@@ -518,7 +523,8 @@
     "ramp_fraction",
     "samples",
     "singularity_strategy",
-    "speed"
+    "speed",
+    "tcp_speed"
   ],
   "values": {
     "blend_continuity": {

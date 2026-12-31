@@ -40,6 +40,19 @@ duration:
     time is approximate there, usually shorter: the rounded corners and the chain's acceleration come from the faster
     moves around it.
 
+tcp_speed:
+  values: A tool speed in mm/s, above 0.
+  default: none (the robot's tool speed limit decides)
+  about: >-
+    The most the tool travels during this move, on the moves along a Cartesian path: straight lines, arcs, circles and
+    splines, and their relative forms. It is a ceiling, not a setpoint: the move is slower where `speed`, the 20 % of
+    the Cartesian moves or a joint's limit hold it lower. It can lower the robot's own tool speed limit (the robot
+    file's `<exec_tool_limits>`, 250 mm/s on PAR6) for one move, never raise it. It does not limit how fast the tool
+    turns. A value of 0 or less, or not a number, is refused when the move is sent (`BAD_OPTIONS`); a `duration` that
+    needs the tool faster fails with `DURATION_INFEASIBLE`. In a chain of blended moves each move keeps its own, and
+    a rounded corner takes the lower of its two moves. On a joint move it has no effect, which the reply's note says.
+    A robot older than runtime 5.4 refuses the setting as unknown (`BAD_OPTIONS`).
+
 profile:
   values: One of the profiles below.
   default: '"ruckig"'
