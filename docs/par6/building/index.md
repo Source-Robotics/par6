@@ -6,6 +6,10 @@ status: draft
 
 *Stub.* One paragraph on what this chapter covers.
 
+Every step of the mechanical build is shown in 3D, in the browser: turn the model, play a step, tick off the parts.
+
+[Assembly manual in 3D](https://docs.source-robotics.com/assembly/par6/){ .md-button .md-button--primary }
+
 ## In this chapter
 
 - [Bill of materials](bill-of-materials.md)

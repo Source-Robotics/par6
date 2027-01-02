@@ -44,7 +44,7 @@ How J6 is pinned depends on the tool. Each tool's configuration file says it, an
 | Every MSG gripper | the gripper's flat face, pressed onto the arm surface J5 homes against | 180° |
 | The SSG-48 | not supported yet: J6 homes with the configuration's value | — |
 
-J6's homing magnet sits in the tool and moves with it, so J6 is calibrated against the tool itself. Calibrate it again when you fit another tool.
+J6's homing magnet sits in the tool and moves with it, so J6 is calibrated against the tool itself. Calibrate it again when you fit another tool. The magnet is glued into the flange or the gripper with its south pole on the glue, so its north pole faces the sensor.
 
 ## The tab
 
